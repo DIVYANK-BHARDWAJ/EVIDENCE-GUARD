@@ -1,0 +1,66 @@
+import os
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY, TSVECTOR
+from .models import Base
+
+@compiles(TSVECTOR, "sqlite")
+def _tsvector(el, comp, **kw):  # noqa
+    return "TEXT"
+
+@compiles(PG_ARRAY, "sqlite")
+def _array(el, comp, **kw):  # noqa
+    return "TEXT"
+
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@postgres:5432/ctrlf_db")
+if DATABASE_URL.startswith("sqlite"):
+    from sqlalchemy.pool import StaticPool
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False}, poolclass=StaticPool)
+else:
+    engine = create_engine(DATABASE_URL)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def get_qdrant_client():
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
+    if qdrant_url == ":memory:":
+        return QdrantClient(location=":memory:")
+    return QdrantClient(url=qdrant_url)
+
+def init_db():
+    """Initialize Postgres schema and Qdrant collections."""
+    print("Initializing Postgres schema...")
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as e:
+        print(f"Failed to initialize Postgres: {e}")
+        
+    client = get_qdrant_client()
+    collection_name = "video_frames"
+    
+    try:
+        collections = client.get_collections().collections
+        if not any(c.name == collection_name for c in collections):
+            print(f"Creating Qdrant collection: {collection_name}")
+            client.create_collection(
+                collection_name=collection_name,
+                vectors_config=VectorParams(size=512, distance=Distance.COSINE),
+            )
+        else:
+            print(f"Qdrant collection {collection_name} already exists.")
+
+        # Payload indexes speed up filtered search (camera + time range).
+        for field, schema in (("camera_id", "keyword"), ("timestamp", "float")):
+            try:
+                client.create_payload_index(
+                    collection_name=collection_name,
+                    field_name=field,
+                    field_schema=schema,
+                )
+            except Exception:
+                pass  # already exists
+    except Exception as e:
+        print(f"Failed to initialize Qdrant: {e}")
