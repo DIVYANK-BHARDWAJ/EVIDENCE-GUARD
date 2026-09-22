@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+# The app is a set of top-level packages (common, api, workers) imported
+# directly by the tests. Put the repo root on sys.path so `pytest tests/`
+# resolves them the same way `python -m pytest` does (which prepends CWD).
+pythonpath = ["."]
+testpaths = ["tests"]

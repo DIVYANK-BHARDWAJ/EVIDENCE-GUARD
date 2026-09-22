@@ -1,0 +1,31 @@
+fastapi>=0.104.0
+uvicorn>=0.23.2
+qdrant-client>=1.10.0  # query_points API (legacy .search() removed in newer clients)
+psycopg2-binary>=2.9.9
+sqlalchemy>=2.0.23
+celery>=5.3.4
+redis>=5.0.1
+pydantic>=2.4.2
+pydantic-settings>=2.0.3
+
+# Auth & uploads
+PyJWT>=2.8.0
+python-multipart>=0.0.6
+
+# Agentic search surface
+mcp>=1.28,<2  # Model Context Protocol SDK — powers the mcp_server/ agent-callable search tools
+anthropic>=0.40.0  # optional: only used by the "anthropic" RERANK_BACKEND (LLM re-rank/critique); local backend needs no key
+
+# AI / ML processing
+torch>=2.1.0
+transformers>=4.35.0,<5.0.0  # CLIP get_text_features/get_image_features return a tensor in 4.x; 5.x returns a dict-like object and breaks embedding (.norm())
+opencv-python-headless>=4.8.1
+openai-whisper>=20231106
+Pillow>=10.0.1
+ultralytics>=8.0.0
+
+# Testing
+pytest>=7.4.3
+pytest-cov>=4.1.0
+pytest-asyncio>=0.21.1
+httpx>=0.25.1
