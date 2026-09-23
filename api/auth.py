@@ -1,0 +1,185 @@
+import os
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from common.database import SessionLocal
+from common.models import User, AuditLog
+
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+JWT_ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+
+ROLES = ("admin", "investigator", "viewer")
+PBKDF2_ITERATIONS = 200_000
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), PBKDF2_ITERATIONS)
+    return f"{salt}${digest.hex()}"
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        salt, expected = hashed.split("$", 1)
+    except ValueError:
+        return False
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), PBKDF2_ITERATIONS)
+    return secrets.compare_digest(digest.hex(), expected)
+
+
+def create_access_token(username: str, role: str) -> str:
+    expires = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = {"sub": username, "role": role, "exp": expires}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def log_action(db: Session, username: str, action: str, detail: str = ""):
+    try:
+        db.add(AuditLog(username=username, action=action, detail=detail))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"Failed to write audit log: {e}")
+
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    credentials_error = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        raise credentials_error
+
+    username = payload.get("sub")
+    if not username:
+        raise credentials_error
+
+    user = db.query(User).filter(User.username == username).first()
+    if user is None:
+        raise credentials_error
+    return user
+
+
+def require_role(*roles: str):
+    def checker(user: User = Depends(get_current_user)) -> User:
+        if user.role not in roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Requires one of roles: {', '.join(roles)}",
+            )
+        return user
+    return checker
+
+
+def ensure_default_admin():
+    """Seed a default admin account so the system is usable on first boot."""
+    db = SessionLocal()
+    try:
+        if db.query(User).count() == 0:
+            username = os.getenv("ADMIN_USERNAME", "admin")
+            password = os.getenv("ADMIN_PASSWORD", "admin")
+            db.add(User(username=username, hashed_password=hash_password(password), role="admin"))
+            db.commit()
+            print(f"Seeded default admin user '{username}' (change the password!)")
+    except Exception as e:
+        db.rollback()
+        print(f"Failed to seed default admin: {e}")
+    finally:
+        db.close()
+
+
+class UserCreate(BaseModel):
+    username: str
+    password: str
+    role: str = "viewer"
+
+
+class UserOut(BaseModel):
+    username: str
+    role: str
+
+
+@router.post("/token")
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == form_data.username).first()
+    if user is None or not verify_password(form_data.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+
+    log_action(db, user.username, "login")
+    token = create_access_token(user.username, user.role)
+    return {"access_token": token, "token_type": "bearer", "role": user.role}
+
+
+@router.get("/me", response_model=UserOut)
+def read_me(user: User = Depends(get_current_user)):
+    return UserOut(username=user.username, role=user.role)
+
+
+@router.post("/users", response_model=UserOut, status_code=201)
+def create_user(
+    body: UserCreate,
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    if body.role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role must be one of: {', '.join(ROLES)}")
+    if db.query(User).filter(User.username == body.username).first():
+        raise HTTPException(status_code=409, detail="Username already exists")
+
+    user = User(username=body.username, hashed_password=hash_password(body.password), role=body.role)
+    db.add(user)
+    db.commit()
+    log_action(db, admin.username, "user_create", f"created {body.username} ({body.role})")
+    return UserOut(username=user.username, role=user.role)
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    username: str
+    action: str
+    detail: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/users", response_model=list[UserOut])
+def list_users(
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    users = db.query(User).order_by(User.username).all()
+    return users
+
+
+@router.get("/audit", response_model=list[AuditLogOut])
+def list_audit(
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(200).all()
+    return logs
+
