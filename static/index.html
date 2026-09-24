@@ -1,0 +1,2582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CTRL_F // Forensic War Room</title>
+    <!-- Google Fonts for Geist and Geist Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&family=Geist+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Industrial Brutalist Dark Theme Palette */
+            --bg-color: #0A0A0A;
+            --panel-bg: #141414;
+            --panel-highlight: #262626;
+            --border-color: #333333;
+            
+            --text-main: #F5F5F5;
+            --text-muted: #A3A3A3;
+            
+            /* Tactical Accents */
+            --accent-primary: #34d399; /* Tactical Green */
+            --accent-hover: #10b981;
+            --accent-warning: #fbbf24; /* Warning Amber */
+            --accent-error: #ef4444;   /* Critical Red */
+            
+            /* Layout constants */
+            --border-radius: 2px;
+            --transition-speed: 120ms;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Geist', 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            font-size: 13px;
+        }
+
+        /* Mono typography for tabular data, camera IDs, scores */
+        .mono {
+            font-family: 'Geist Mono', 'JetBrains Mono', monospace;
+            font-size: 12px;
+            letter-spacing: -0.2px;
+        }
+
+        h1, h2, h3, h4 {
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        h2 {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid var(--border-color);
+            margin: 16px 0;
+        }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: var(--border-radius);
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--panel-highlight);
+        }
+
+        /* Top Bar Header */
+        header {
+            background-color: var(--bg-color);
+            border-bottom: 1px solid var(--border-color);
+            height: 56px;
+            padding: 0 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        /* Official Karnataka Police Emblem Wordmark Box */
+        .ksp-logo-box {
+            border: 1px solid var(--border-color);
+            padding: 4px 8px;
+            font-family: 'Geist Mono', monospace;
+            font-weight: 700;
+            font-size: 11px;
+            color: var(--text-muted);
+            background: rgba(255,255,255,0.02);
+            letter-spacing: 2px;
+        }
+
+        .app-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+        .app-title span {
+            color: var(--accent-primary);
+        }
+
+        /* Health Status Strip */
+        .status-strip {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 6px 12px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: var(--accent-error);
+        }
+        .status-dot.active {
+            background-color: var(--accent-primary);
+        }
+        .status-dot.degraded {
+            background-color: var(--accent-warning);
+            box-shadow: 0 0 4px var(--accent-warning);
+        }
+
+        .status-badge {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--accent-error);
+            border: 1px solid var(--accent-error);
+            padding: 2px 6px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .status-badge.degraded {
+            background: rgba(251, 191, 36, 0.1);
+            color: var(--accent-warning);
+            border: 1px solid var(--accent-warning);
+            animation: pulse-border 2s infinite ease-in-out;
+        }
+        .status-badge.active {
+            background: rgba(52, 211, 153, 0.1);
+            color: var(--accent-primary);
+            border: 1px solid var(--accent-primary);
+        }
+
+        /* Header Right Session Panel */
+        .session-panel {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: 'Geist Mono', monospace;
+        }
+
+        .user-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 4px 8px;
+        }
+
+        .role-indicator {
+            background: rgba(52, 211, 153, 0.1);
+            color: var(--accent-primary);
+            padding: 1px 4px;
+            border: 1px solid var(--accent-primary);
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        /* Buttons styling - Brutalist (sharp, no gradients/pills) */
+        button {
+            background-color: var(--accent-primary);
+            color: #000000;
+            border: none;
+            padding: 8px 16px;
+            border-radius: var(--border-radius);
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: background var(--transition-speed);
+        }
+        button:hover {
+            background-color: var(--accent-hover);
+        }
+        button.secondary {
+            background-color: transparent;
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+        }
+        button.secondary:hover {
+            background-color: var(--panel-highlight);
+            border-color: var(--text-muted);
+        }
+        button.danger {
+            background-color: transparent;
+            color: var(--accent-error);
+            border: 1px solid var(--accent-error);
+        }
+        button.danger:hover {
+            background-color: var(--accent-error);
+            color: #000000;
+        }
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        /* Main Grid Wrapper */
+        .main-wrapper {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            flex: 1;
+            height: calc(100vh - 56px);
+            overflow: hidden;
+        }
+
+        /* Navigation Rail / Sidebar Left */
+        .nav-rail {
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 24px 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .nav-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 14px;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            text-align: left;
+            border-radius: var(--border-radius);
+            font-family: 'Geist Mono', monospace;
+            font-weight: 700;
+            width: 100%;
+        }
+        .nav-item:hover:not(:disabled) {
+            background: rgba(255,255,255,0.02);
+            color: var(--text-main);
+        }
+        .nav-item.active {
+            background: rgba(52, 211, 153, 0.05);
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+        }
+        .nav-item:disabled {
+            opacity: 0.25;
+            cursor: not-allowed;
+            color: #555555;
+        }
+
+        .nav-footer-info {
+            font-family: 'Geist Mono', monospace;
+            font-size: 10px;
+            color: #444444;
+            text-align: center;
+            border-top: 1px solid var(--border-color);
+            padding-top: 12px;
+        }
+
+        /* Main View Container */
+        .view-container {
+            overflow-y: auto;
+            position: relative;
+            background-color: var(--bg-color);
+        }
+
+        .view-panel {
+            padding: 24px;
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .view-panel.hidden {
+            display: none !important;
+        }
+
+        /* Search input syntax highlights overlay */
+        .search-container {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .search-input-wrapper {
+            position: relative;
+            width: 100%;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            height: 48px;
+            overflow: hidden;
+        }
+        .search-input-wrapper:focus-within {
+            border-color: var(--accent-primary);
+        }
+
+        .search-input-highlight, .search-input-field {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            padding: 14px 18px;
+            font-family: 'Geist Mono', 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            letter-spacing: -0.1px;
+            border: none;
+            outline: none;
+            background: transparent;
+        }
+
+        .search-input-highlight {
+            color: var(--text-main);
+            white-space: pre;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .search-input-field {
+            color: transparent;
+            caret-color: var(--accent-primary);
+            z-index: 2;
+        }
+
+        .search-input-highlight .filter-token {
+            color: var(--accent-primary);
+            background: rgba(52, 211, 153, 0.08);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+            padding: 1px 4px;
+            font-weight: 700;
+            border-radius: 2px;
+        }
+
+        .search-hint {
+            color: var(--text-muted);
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+        }
+
+        /* Layout panels: split layout */
+        .split-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 20px;
+            flex: 1;
+            align-items: start;
+        }
+
+        .filter-rail {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            position: sticky;
+            top: 24px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-group label {
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        input[type="text"], input[type="password"], select, input[type="number"], input[type="file"] {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 12px;
+            border-radius: var(--border-radius);
+            font-family: 'Geist', sans-serif;
+            font-size: 12px;
+            width: 100%;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+        }
+        input.mono-input {
+            font-family: 'Geist Mono', monospace;
+        }
+
+        /* Loading progress bar */
+        .loading-bar {
+            height: 2px;
+            background: var(--border-color);
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .loading-bar-inner {
+            height: 100%;
+            background-color: var(--accent-primary);
+            width: 40%;
+            position: absolute;
+            left: -40%;
+            animation: loading-slide 1.5s infinite linear;
+        }
+
+        @keyframes loading-slide {
+            0% { left: -40%; }
+            100% { left: 100%; }
+        }
+
+        /* Results Area */
+        .results-area {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .indexing-indicator {
+            background: rgba(251, 191, 36, 0.08);
+            border: 1px solid var(--accent-warning);
+            padding: 8px 12px;
+            margin-bottom: 16px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            color: var(--accent-warning);
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+        .indexing-indicator .spinner-amber {
+            width: 10px;
+            height: 10px;
+            border: 2px solid var(--accent-warning);
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+        }
+
+        /* Suspect Tracking Path display */
+        .tracking-path-display {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 16px;
+            margin-bottom: 16px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .path-nodes {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .path-node {
+            background: rgba(52, 211, 153, 0.05);
+            border: 1px solid var(--accent-primary);
+            color: var(--accent-primary);
+            padding: 4px 8px;
+            font-family: 'Geist Mono', monospace;
+            font-weight: 700;
+        }
+        .path-arrow {
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+
+        /* Dense Grid Card styling */
+        .result-card {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            cursor: pointer;
+            transition: border-color var(--transition-speed);
+        }
+        .result-card:hover {
+            border-color: var(--accent-primary);
+        }
+
+        /* Brutalist frame preview placeholder with canvas/stripes */
+        .frame-placeholder {
+            aspect-ratio: 16 / 9;
+            background: repeating-linear-gradient(
+                -45deg,
+                #111111,
+                #111111 10px,
+                #171717 10px,
+                #171717 20px
+            );
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            color: var(--text-muted);
+        }
+        .frame-placeholder svg {
+            width: 32px;
+            height: 32px;
+            opacity: 0.25;
+            margin-bottom: 8px;
+        }
+        .frame-placeholder .time-display {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            background: rgba(0,0,0,0.85);
+            padding: 2px 6px;
+            border: 1px solid var(--border-color);
+            font-weight: 700;
+        }
+
+        .card-body {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .card-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .camera-badge {
+            background-color: rgba(255,255,255,0.03);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 2px 6px;
+            font-weight: 700;
+        }
+
+        .score-badge {
+            color: var(--accent-primary);
+            font-weight: 700;
+        }
+
+        /* Small score progress bar inside cards */
+        .score-bar {
+            height: 2px;
+            background: #1c1c1c;
+            width: 100%;
+        }
+        .score-bar-fill {
+            height: 100%;
+            background-color: var(--accent-primary);
+        }
+
+        .card-snippet {
+            color: var(--text-muted);
+            font-size: 11px;
+            line-height: 1.4;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Empty & Error States */
+        .empty-state {
+            border: 1px dashed var(--border-color);
+            padding: 40px;
+            text-align: center;
+            color: var(--text-muted);
+            font-family: 'Geist Mono', monospace;
+            margin-top: 16px;
+        }
+
+        /* Dense tables styling */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Geist', sans-serif;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            font-family: 'Geist Mono', monospace;
+            color: var(--text-muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            font-weight: 700;
+            background-color: rgba(255,255,255,0.01);
+        }
+
+        tr:hover td {
+            background-color: rgba(255,255,255,0.01);
+        }
+
+        /* Status badge inside tables */
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            border-radius: 2px;
+        }
+        .badge.success {
+            background: rgba(52, 211, 153, 0.08);
+            color: var(--accent-primary);
+            border: 1px solid var(--accent-primary);
+        }
+        .badge.warning {
+            background: rgba(251, 191, 36, 0.08);
+            color: var(--accent-warning);
+            border: 1px solid var(--accent-warning);
+        }
+        .badge.danger {
+            background: rgba(239, 68, 68, 0.08);
+            color: var(--accent-error);
+            border: 1px solid var(--accent-error);
+        }
+
+        /* Pulse border animation for processing */
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(251, 191, 36, 0.3); }
+            50% { border-color: var(--accent-warning); }
+        }
+
+        .badge.pulse {
+            animation: pulse-border 1.5s infinite ease-in-out;
+        }
+
+        /* Login Screen Overlay */
+        #loginOverlay {
+            position: fixed;
+            inset: 0;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            gap: 20px;
+        }
+
+        .login-panel {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 32px;
+            width: 380px;
+            border-radius: var(--border-radius);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .login-header {
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .login-error {
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid var(--accent-error);
+            color: var(--accent-error);
+            padding: 8px 12px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            display: none;
+        }
+
+        .dev-banner {
+            background: rgba(251, 191, 36, 0.05);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+            color: var(--accent-warning);
+            padding: 8px 12px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 10px;
+        }
+
+        /* Clip Viewer Modal */
+        #clipModal {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0,0,0,0.92);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            padding: 24px;
+        }
+
+        .modal-container {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            width: 1100px;
+            max-width: 95vw;
+            height: 700px;
+            max-height: 90vh;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            overflow: hidden;
+            border-radius: var(--border-radius);
+        }
+
+        .modal-player-pane {
+            background: #000000;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .modal-player-header {
+            padding: 16px;
+            background: rgba(20, 20, 20, 0.8);
+            border-bottom: 1px solid var(--border-color);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Custom player controls */
+        .video-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .video-error-overlay {
+            position: absolute;
+            inset: 0;
+            background: #050505;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-error);
+            font-family: 'Geist Mono', monospace;
+            gap: 12px;
+            z-index: 5;
+            text-align: center;
+            padding: 24px;
+            border: 1px dashed var(--accent-error);
+            margin: 20px;
+        }
+
+        .subtitle-overlay {
+            position: absolute;
+            bottom: 60px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            display: none;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .custom-controls {
+            padding: 12px 16px;
+            background: rgba(20, 20, 20, 0.95);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        .controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .controls-left, .controls-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .seek-bar-wrapper {
+            width: 100%;
+            display: flex;
+            align-items: center;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: var(--border-color);
+            outline: none;
+            border: none;
+            padding: 0;
+            margin: 0;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: var(--border-color);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            height: 12px;
+            width: 12px;
+            border-radius: 0; /* brutalist square */
+            background: var(--accent-primary);
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -4px;
+        }
+        input[type="range"]:focus {
+            outline: none;
+        }
+
+        /* Modal Summarization sidebar */
+        .modal-sidebar-pane {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .sidebar-scroll-content {
+            padding: 16px;
+            overflow-y: auto;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .summary-block {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            padding: 12px;
+            line-height: 1.5;
+            color: var(--text-main);
+        }
+
+        .chunk-item {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: border-color var(--transition-speed);
+        }
+        .chunk-item:hover {
+            border-color: var(--accent-primary);
+        }
+
+        .chunk-time {
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            color: var(--accent-primary);
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .chunk-text {
+            font-size: 11px;
+            line-height: 1.4;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .chunk-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .chunk-tag {
+            font-family: 'Geist Mono', monospace;
+            font-size: 9px;
+            font-weight: 700;
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 1px 4px;
+            text-transform: uppercase;
+        }
+
+        /* Utility classes */
+        .hidden {
+            display: none !important;
+        }
+        
+        .pulse-light {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--accent-warning);
+            animation: pulse-glow 1.5s infinite ease-in-out;
+        }
+        @keyframes pulse-glow {
+            0%, 100% { transform: scale(0.9); opacity: 0.5; }
+            50% { transform: scale(1.1); opacity: 1; }
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Responsive constraints */
+        @media (max-width: 900px) {
+            .main-wrapper {
+                grid-template-columns: 1fr;
+            }
+            .nav-rail {
+                display: none;
+            }
+            .split-layout {
+                grid-template-columns: 1fr;
+            }
+            .modal-container {
+                grid-template-columns: 1fr;
+                height: 90vh;
+            }
+            .modal-sidebar-pane {
+                border-top: 1px solid var(--border-color);
+                height: 300px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Authentication Overlay Screen -->
+    <div id="loginOverlay">
+        <div class="ksp-logo-box">KARNATAKA STATE POLICE</div>
+        <div class="login-panel">
+            <div class="login-header">
+                <div class="app-title">CTRL<span>_F</span></div>
+                <div style="font-family:'Geist Mono', monospace; font-size:10px; color:var(--text-muted);">EVIDENCE VECTOR SEARCH TERMINAL</div>
+            </div>
+            
+            <div class="login-error" id="loginError"></div>
+
+            <form id="loginForm" onsubmit="event.preventDefault(); triggerLogin();" style="display:flex; flex-direction:column; gap:16px;">
+                <div class="form-group">
+                    <label for="loginUsername">Operator ID</label>
+                    <input type="text" id="loginUsername" required autocomplete="username" class="mono-input" placeholder="Operator username">
+                </div>
+                <div class="form-group">
+                    <label for="loginPassword">Access Credentials</label>
+                    <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Operator password">
+                </div>
+                <button type="submit" style="width:100%; height:38px;">Initialize Session</button>
+            </form>
+
+            <div class="dev-banner">
+                <strong>CRITICAL PRE-SEED:</strong><br>
+                Demostration Operator Account active:<br>
+                ID: <code class="mono">admin</code> / Pass: <code class="mono">admin</code>
+            </div>
+        </div>
+        
+        <!-- Offline / Fallback Status Bar on Login page -->
+        <div class="status-strip" id="loginStatusStrip" style="width:380px; justify-content:center;">
+            <div class="status-item">
+                <div class="status-dot" id="loginStatusDot"></div>
+                <span id="loginStatusText">CHECKING TERMINAL LINK...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active App Interface -->
+    <div id="appContainer" class="hidden" style="display:flex; flex-direction:column; flex:1;">
+        <!-- Global Header -->
+        <header>
+            <div class="header-left">
+                <div class="ksp-logo-box">KSP LOGO</div>
+                <div class="app-title">CTRL<span>_F</span> // SEARCH</div>
+            </div>
+
+            <!-- Health Status Indicators -->
+            <div class="status-strip">
+                <div class="status-item">
+                    <div class="status-dot" id="dotPostgres"></div>
+                    <span>DB</span>
+                </div>
+                <div class="status-item">
+                    <div class="status-dot" id="dotQdrant"></div>
+                    <span>QDRANT</span>
+                </div>
+                <div class="status-item">
+                    <div class="status-dot" id="dotRedis"></div>
+                    <span>BROKER</span>
+                </div>
+                <div class="status-badge" id="statusBadge">ONLINE</div>
+            </div>
+
+            <div class="session-panel">
+                <div class="user-badge">
+                    <span class="role-indicator" id="roleIndicator">VIEWER</span>
+                    <span id="operatorId" class="mono">OPERATOR</span>
+                </div>
+                <button class="secondary" onclick="triggerLogout()">Terminate Session</button>
+            </div>
+        </header>
+
+        <!-- Sidebar Navigation & Content Area Grid -->
+        <div class="main-wrapper">
+            <!-- Sidebar Navigation Rail -->
+            <nav class="nav-rail">
+                <div class="nav-group">
+                    <button class="nav-item active" id="navSearch" onclick="switchTab('search')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        WAR ROOM SEARCH
+                    </button>
+                    <button class="nav-item" id="navLibrary" onclick="switchTab('library')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                        VIDEO LIBRARY
+                    </button>
+                    <button class="nav-item" id="navAudit" onclick="switchTab('audit')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        AUDIT LOGS
+                    </button>
+                    <button class="nav-item" id="navUsers" onclick="switchTab('users')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        OPERATOR ADMIN
+                    </button>
+                    
+                    <hr>
+                    
+                    <!-- Roadmap items (disabled and formatted as coming soon) -->
+                    <button class="nav-item" disabled>
+                        RELATIONSHIPS
+                    </button>
+                    <button class="nav-item" disabled>
+                        GEOSPATIAL RISK
+                    </button>
+                </div>
+
+                <div class="nav-footer-info">
+                    CTRL_F VECTOR TERMINAL<br>
+                    v0.4.0.0 // ON-PREMISE
+                </div>
+            </nav>
+
+            <!-- Main Scrollable Views Panel -->
+            <div class="view-container">
+
+                <!-- 1. Search / War Room View -->
+                <div id="viewSearch" class="view-panel">
+                    <!-- Search inputs -->
+                    <div class="search-container">
+                        <div class="search-input-wrapper">
+                            <div id="searchHighlight" class="search-input-highlight"></div>
+                            <input type="text" id="searchInput" class="search-input-field" placeholder="Describe evidence moment... e.g. red car camera:gate-north after:1:30" autocomplete="off">
+                        </div>
+                        <div class="controls-row">
+                            <div class="search-hint">
+                                Inline filters: <code class="mono">camera:ID</code> <code class="mono">object:label</code> <code class="mono">after:MM:SS</code> <code class="mono">before:MM:SS</code>
+                            </div>
+                            <div style="display:flex; gap:8px;">
+                                <button class="secondary" id="btnModeSearch" onclick="setSearchMode('search')" style="border-color: var(--accent-primary); color: var(--accent-primary);">STANDARD GRID</button>
+                                <button class="secondary" id="btnModeTrack" onclick="setSearchMode('track')">LIVE SUSPECT TRACKING</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Split Layout Sidebar Filter Rail + Dense Results -->
+                    <div class="split-layout">
+                        <!-- Sidebar Filter Rail -->
+                        <div class="filter-rail">
+                            <h3>Filters Panel</h3>
+                            <hr style="margin: 8px 0;">
+                            
+                            <div class="form-group">
+                                <label for="filterCamera">Camera ID</label>
+                                <input type="text" id="filterCamera" class="mono-input" placeholder="e.g. gate-north">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="filterObject">Detected Object</label>
+                                <input type="text" id="filterObject" placeholder="e.g. car, person">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="filterAfter">Start Time (offset)</label>
+                                <input type="text" id="filterAfter" class="mono-input" placeholder="e.g. 1:30 or 90">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="filterBefore">End Time (offset)</label>
+                                <input type="text" id="filterBefore" class="mono-input" placeholder="e.g. 5:00">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="filterRerank">Reranker Backend</label>
+                                <select id="filterRerank">
+                                    <option value="none">RRF Fusion (Default)</option>
+                                    <option value="local">Local Reranker (Heuristic)</option>
+                                    <option value="anthropic">Claude Reranker (API)</option>
+                                </select>
+                            </div>
+
+                            <button class="secondary" onclick="clearFilters()" style="margin-top:8px;">Clear Filters</button>
+                            
+                            <button onclick="executeSearch()" style="margin-top:4px; height:34px;">EXECUTE QUERY</button>
+                        </div>
+
+                        <!-- Results Grid Area -->
+                        <div class="results-area">
+                            <!-- Indexing indicator -->
+                            <div class="indexing-indicator" id="indexingIndicator">
+                                <div class="spinner-amber"></div>
+                                <span id="indexingIndicatorText">0 videos currently indexing...</span>
+                            </div>
+
+                            <!-- Live Tracking path transitions -->
+                            <div class="tracking-path-display" id="trackingPathDisplay">
+                                <h2>Suspect Trajectory Map</h2>
+                                <div class="path-nodes" id="pathNodesContainer">
+                                    <!-- Dynamic path nodes -->
+                                </div>
+                            </div>
+
+                            <!-- Progress load bar -->
+                            <div class="loading-bar" id="searchLoadingBar">
+                                <div class="loading-bar-inner"></div>
+                            </div>
+
+                            <!-- Grid -->
+                            <div class="results-grid" id="searchGrid">
+                                <div class="empty-state">
+                                    System Idle. Input query description or execute search to retrieve evidence records.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Video Evidence Ingestion & Listing View -->
+                <div id="viewLibrary" class="view-panel hidden">
+                    <div class="split-layout">
+                        <!-- Left sidebar upload protocol -->
+                        <div class="filter-rail">
+                            <h3>Ingestion Protocol</h3>
+                            <hr style="margin: 8px 0;">
+                            <div id="uploadError" class="login-error"></div>
+                            <div class="form-group">
+                                <label for="uploadFile">Video Source File</label>
+                                <input type="file" id="uploadFile" accept="video/*">
+                                <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">
+                                    Max size: 1024MB. MP4, AVI, MOV, MKV, WEBM.
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="uploadCamera">Assign Camera ID</label>
+                                <input type="text" id="uploadCamera" class="mono-input" placeholder="e.g. cam-01">
+                            </div>
+                            <button onclick="uploadVideoFile()" style="margin-top:12px; height:36px;">Upload & Index</button>
+                            
+                            <!-- Upload Status Readout -->
+                            <div id="uploadStatusBox" class="hidden" style="margin-top:12px; font-family:'Geist Mono', monospace; font-size:11px;">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                                    <span id="uploadStatusText">Uploading...</span>
+                                    <span id="uploadProgressPercent">0%</span>
+                                </div>
+                                <div style="height:4px; background:var(--border-color); width:100%; overflow:hidden;">
+                                    <div id="uploadProgressBar" style="height:100%; background:var(--accent-primary); width:0%;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right list table -->
+                        <div class="results-area">
+                            <h2>Indexed Evidence Library</h2>
+                            <div class="loading-bar" id="libraryLoadingBar">
+                                <div class="loading-bar-inner"></div>
+                            </div>
+                            <div style="background-color: var(--panel-bg); border: 1px solid var(--border-color); overflow-x: auto;">
+                                <table id="libraryTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Video ID</th>
+                                            <th>Filename</th>
+                                            <th>Camera ID</th>
+                                            <th>Status</th>
+                                            <th>Operator</th>
+                                            <th>Uploaded At</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="libraryTableBody">
+                                        <tr>
+                                            <td colspan="6" class="empty-state" style="border:none;">No videos uploaded yet.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Audit Logs View -->
+                <div id="viewAudit" class="view-panel hidden">
+                    <h2>Database Operations Audit Log</h2>
+                    <div class="loading-bar" id="auditLoadingBar">
+                        <div class="loading-bar-inner"></div>
+                    </div>
+                    <div style="background-color: var(--panel-bg); border: 1px solid var(--border-color); margin-top: 16px; overflow-x: auto;">
+                        <table id="auditTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 180px;">Timestamp</th>
+                                    <th style="width: 140px;">Operator</th>
+                                    <th style="width: 140px;">Operation</th>
+                                    <th>Parameters / Details</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody" class="mono">
+                                <tr>
+                                    <td colspan="4" class="empty-state" style="border:none;">Awaiting audit feed...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 4. Operator Terminal Management View -->
+                <div id="viewUsers" class="view-panel hidden">
+                    <div class="split-layout">
+                        <!-- Left Panel: Create Operator -->
+                        <div class="filter-rail">
+                            <h3>Register Operator</h3>
+                            <hr style="margin: 8px 0;">
+                            <div id="userError" class="login-error"></div>
+                            <div id="userSuccess" class="badge success hidden" style="margin-bottom:12px; display:block; text-align:center;">Operator Created Successfully</div>
+                            
+                            <form id="userForm" onsubmit="event.preventDefault(); registerOperator();" style="display:flex; flex-direction:column; gap:16px;">
+                                <div class="form-group">
+                                    <label for="newUserUsername">Operator ID</label>
+                                    <input type="text" id="newUserUsername" required class="mono-input" placeholder="Operator ID username">
+                                </div>
+                                <div class="form-group">
+                                    <label for="newUserPassword">Security Credentials</label>
+                                    <input type="password" id="newUserPassword" required placeholder="Security Password">
+                                </div>
+                                <div class="form-group">
+                                    <label for="newUserRole">Access Privileges</label>
+                                    <select id="newUserRole">
+                                        <option value="viewer">Viewer (Search only)</option>
+                                        <option value="investigator">Investigator (Search & Ingestion)</option>
+                                        <option value="admin">System Admin (Full clearance)</option>
+                                    </select>
+                                </div>
+                                <button type="submit" style="margin-top:8px; height:36px;">Initialize Clearance</button>
+                            </form>
+                        </div>
+
+                        <!-- Right Panel: Registered Operators list -->
+                        <div class="results-area">
+                            <h2>Operators Clearance Directory</h2>
+                            <div class="loading-bar" id="usersLoadingBar">
+                                <div class="loading-bar-inner"></div>
+                            </div>
+                            <div style="background-color: var(--panel-bg); border: 1px solid var(--border-color); overflow-x: auto;">
+                                <table id="usersTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Operator ID</th>
+                                            <th>Clearance Role</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="usersTableBody" class="mono">
+                                        <tr>
+                                            <td colspan="2" class="empty-state" style="border:none;">No user records returned.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Clip Viewer Detail Modal -->
+    <div id="clipModal">
+        <div class="modal-container">
+            <!-- Video Player pane -->
+            <div class="modal-player-pane">
+                <div class="modal-player-header">
+                    <div>
+                        <span class="mono" id="modalCameraId" style="font-weight:700; color:var(--accent-primary); margin-right:12px;">CAMERA: UNKNOWN</span>
+                        <span class="mono" id="modalTimestamp" style="color:var(--text-muted);">TIME: 00:00:00</span>
+                    </div>
+                    <button class="secondary" onclick="closeClipModal()" style="padding: 4px 10px; font-size:10px;">Close (ESC)</button>
+                </div>
+
+                <div class="video-container">
+                    <video id="modalVideoPlayer" preload="none" loop></video>
+                    <!-- Custom subtitles overlay -->
+                    <div class="subtitle-overlay" id="subtitleOverlay"></div>
+                    <!-- Inline error overlay -->
+                    <div class="video-error-overlay" id="videoErrorOverlay">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                        <span id="videoErrorText">CLIP NOT AVAILABLE</span>
+                        <button class="secondary" onclick="closeClipModal()" style="margin-top:8px;">Exit Player</button>
+                    </div>
+                </div>
+
+                <!-- Custom controls -->
+                <div class="custom-controls">
+                    <div class="seek-bar-wrapper">
+                        <input type="range" id="modalVideoSeek" value="0" min="0" max="100" step="0.1">
+                    </div>
+                    <div class="controls-row">
+                        <div class="controls-left">
+                            <button id="btnPlayerPlay" onclick="togglePlayPause()" style="padding: 6px 12px;">PLAY</button>
+                            <span class="mono" id="playerTimeDisplay" style="color:var(--text-muted);">00:00 / 00:00</span>
+                        </div>
+                        <div class="controls-right">
+                            <button class="secondary" onclick="toggleVolume()" id="btnPlayerMuted" style="padding: 6px 12px;">UNMUTE</button>
+                            <button class="secondary" onclick="toggleFullscreen()" style="padding: 6px 12px;">FULLSCREEN</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Synthesizer pane -->
+            <div class="modal-sidebar-pane">
+                <div class="sidebar-header">
+                    <h3>AI Timeline Summary</h3>
+                    <div class="pulse-light" id="summarizerPulse"></div>
+                </div>
+                <div class="sidebar-scroll-content">
+                    <div class="form-group">
+                        <label for="summarizeChunkSecs">Segment Interval</label>
+                        <div style="display:flex; gap:8px;">
+                            <select id="summarizeChunkSecs" style="flex:1;">
+                                <option value="15">15 Seconds</option>
+                                <option value="30" selected>30 Seconds</option>
+                                <option value="60">1 Minute</option>
+                                <option value="120">2 Minutes</option>
+                            </select>
+                            <button onclick="requestTimelineSummary()" style="height:32px;">SYNTHESIZE</button>
+                        </div>
+                    </div>
+
+                    <div id="summarizerLoading" class="empty-state hidden" style="padding:20px; border-color:var(--accent-primary); color:var(--accent-primary);">
+                        <div style="width:16px; height:16px; border:2px solid var(--accent-primary); border-radius:50%; border-top-color:transparent; animation:spin 0.8s linear infinite; margin:0 auto 8px;"></div>
+                        Synthesizing intelligence narrative...
+                    </div>
+
+                    <div id="summarizerResult" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                        <div class="summary-block" id="summarizerText"></div>
+                        <div style="display:flex; flex-direction:column; gap:8px;">
+                            <span style="font-family:'Geist Mono', monospace; font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Interactive Evidence Log</span>
+                            <div id="summarizerChunks"></div>
+                        </div>
+                    </div>
+                    
+                    <div id="summarizerIdle" class="empty-state" style="padding:20px;">
+                        Awaiting summarization request.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Client-Side Javascript Logic -->
+    <script>
+        // Application State
+        let sessionToken = localStorage.getItem('ctrlf_token') || null;
+        let currentRole = null;
+        let activeTab = 'search';
+        let isSearchMode = 'search'; // 'search' or 'track'
+        let systemStatusInterval = null;
+        let videoPollingInterval = null;
+        
+        // Active open video parameters
+        let activeVideoId = null;
+        let activeVideoDuration = 0;
+        let activeVideoTranscripts = [];
+        let activeClipStart = 0;
+
+        // Bidirectional query sync blockers to prevent loops
+        let isSyncingFromQuery = false;
+        let isSyncingFromSidebar = false;
+
+        // Custom video player control helpers
+        const videoPlayer = document.getElementById('modalVideoPlayer');
+        const videoSeek = document.getElementById('modalVideoSeek');
+        const playerPlayBtn = document.getElementById('btnPlayerPlay');
+        const playerTimeDisplay = document.getElementById('playerTimeDisplay');
+        const subtitleOverlay = document.getElementById('subtitleOverlay');
+        const videoErrorOverlay = document.getElementById('videoErrorOverlay');
+        const videoErrorText = document.getElementById('videoErrorText');
+
+        // Escaping helper
+        function escapeHtml(unsafe) {
+            return String(unsafe ?? '').replace(/[&<"'>]/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+            })[c]);
+        }
+
+        // Formats seconds into MM:SS format
+        function formatMMSS(secs) {
+            if (isNaN(secs) || secs === null) return '00:00';
+            const m = Math.floor(secs / 60);
+            const s = Math.floor(secs % 60);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        // Parse format MM:SS or plain seconds to seconds float
+        function parseSeconds(val) {
+            val = val.trim();
+            if (val.includes(':')) {
+                const parts = val.split(':');
+                let secs = 0;
+                for (const p of parts) {
+                    secs = secs * 60 + parseFloat(p || 0);
+                }
+                return secs;
+            }
+            return parseFloat(val || 0);
+        }
+
+        // HTTP Headers generator
+        function getHeaders() {
+            return sessionToken ? { 'Authorization': `Bearer ${sessionToken}` } : {};
+        }
+
+        // ------------------ INITIALIZATION AND STATUS CHECK ------------------
+
+        // Query the `/status` endpoint
+        async function fetchSystemStatus() {
+            try {
+                const res = await fetch('/status');
+                const data = await res.json();
+                
+                updateStatusDot('dotPostgres', data.postgres);
+                updateStatusDot('dotQdrant', data.qdrant);
+                updateStatusDot('dotRedis', data.redis);
+
+                updateStatusDot('loginStatusDot', data.postgres === 'connected' ? 'connected' : data.postgres);
+
+                const badge = document.getElementById('statusBadge');
+                const loginBadge = document.getElementById('loginStatusText');
+
+                if (data.degraded) {
+                    badge.className = 'status-badge degraded';
+                    badge.innerText = 'DEGRADED';
+                    loginBadge.innerText = 'DEGRADED MODE — LOCAL SQLITE/IN-MEMORY FALLBACK ACTIVE';
+                    loginBadge.style.color = 'var(--accent-warning)';
+                } else {
+                    const isOk = data.postgres === 'connected' && data.qdrant === 'connected' && data.redis === 'connected';
+                    if (isOk) {
+                        badge.className = 'status-badge active';
+                        badge.innerText = 'ONLINE';
+                        loginBadge.innerText = 'SECURE SHIELD LINK SECURED // WAR ROOM ONLINE';
+                        loginBadge.style.color = 'var(--accent-primary)';
+                    } else {
+                        badge.className = 'status-badge';
+                        badge.innerText = 'OFFLINE';
+                        loginBadge.innerText = 'CRITICAL ERROR — SERVICE OUTAGE DETECTED';
+                        loginBadge.style.color = 'var(--accent-error)';
+                    }
+                }
+            } catch (err) {
+                // If endpoint fails to return
+                updateStatusDot('dotPostgres', 'disconnected');
+                updateStatusDot('dotQdrant', 'disconnected');
+                updateStatusDot('dotRedis', 'disconnected');
+                updateStatusDot('loginStatusDot', 'disconnected');
+
+                const badge = document.getElementById('statusBadge');
+                badge.className = 'status-badge';
+                badge.innerText = 'OFFLINE';
+
+                const loginBadge = document.getElementById('loginStatusText');
+                loginBadge.innerText = 'OFFLINE // TERMINAL DISCONNECTED FROM SERVICE';
+                loginBadge.style.color = 'var(--accent-error)';
+            }
+        }
+
+        function updateStatusDot(elementId, status) {
+            const dot = document.getElementById(elementId);
+            if (!dot) return;
+            dot.className = 'status-dot';
+            if (status === 'connected') {
+                dot.className = 'status-dot active';
+            } else if (status.startsWith('degraded')) {
+                dot.className = 'status-dot degraded';
+            } else {
+                dot.className = 'status-dot'; // error/red
+            }
+        }
+
+        // Initialize session on page load
+        async function checkSession() {
+            await fetchSystemStatus();
+            
+            // Poll status every 10 seconds
+            if (systemStatusInterval) clearInterval(systemStatusInterval);
+            systemStatusInterval = setInterval(fetchSystemStatus, 10000);
+
+            if (!sessionToken) {
+                document.getElementById('loginOverlay').classList.remove('hidden');
+                document.getElementById('appContainer').classList.add('hidden');
+                return;
+            }
+
+            try {
+                const res = await fetch('/auth/me', { headers: getHeaders() });
+                if (!res.ok) throw new Error('expired');
+                const me = await res.json();
+                
+                currentRole = me.role;
+                document.getElementById('operatorId').innerText = me.username;
+                document.getElementById('roleIndicator').innerText = me.role.toUpperCase();
+
+                // Apply role gating
+                applyRoleGating();
+
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('appContainer').classList.remove('hidden');
+
+                // Load initial search tab content
+                switchTab('search');
+            } catch (err) {
+                triggerLogout();
+            }
+        }
+
+        function applyRoleGating() {
+            const searchTab = document.getElementById('navSearch');
+            const libraryTab = document.getElementById('navLibrary');
+            const auditTab = document.getElementById('navAudit');
+            const usersTab = document.getElementById('navUsers');
+
+            // Hide/Show navigation links based on roles
+            if (currentRole === 'viewer') {
+                searchTab.classList.remove('hidden');
+                libraryTab.classList.add('hidden');
+                auditTab.classList.add('hidden');
+                usersTab.classList.add('hidden');
+            } else if (currentRole === 'investigator') {
+                searchTab.classList.remove('hidden');
+                libraryTab.classList.remove('hidden');
+                auditTab.classList.add('hidden');
+                usersTab.classList.add('hidden');
+            } else if (currentRole === 'admin') {
+                searchTab.classList.remove('hidden');
+                libraryTab.classList.remove('hidden');
+                auditTab.classList.remove('hidden');
+                usersTab.classList.remove('hidden');
+            }
+        }
+
+        // Switch navigation tabs
+        function switchTab(tabId) {
+            // Role gate check
+            if (tabId === 'library' && currentRole === 'viewer') return;
+            if ((tabId === 'audit' || tabId === 'users') && currentRole !== 'admin') return;
+
+            activeTab = tabId;
+
+            // Highlight active button
+            const buttons = document.querySelectorAll('.nav-item');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            
+            const activeBtn = document.getElementById(`nav${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
+            if (activeBtn) activeBtn.classList.add('active');
+
+            // Hide all panels
+            const panels = document.querySelectorAll('.view-panel');
+            panels.forEach(p => p.classList.add('hidden'));
+
+            // Show active panel
+            const activePanel = document.getElementById(`view${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
+            if (activePanel) activePanel.classList.remove('hidden');
+
+            // Stop any background pollings if leaving Library
+            if (tabId !== 'library' && videoPollingInterval) {
+                clearInterval(videoPollingInterval);
+                videoPollingInterval = null;
+            }
+
+            // Load data for appropriate tab
+            if (tabId === 'search') {
+                loadIndexingStatus();
+            } else if (tabId === 'library') {
+                loadVideosList();
+                videoPollingInterval = setInterval(loadVideosList, 5000);
+            } else if (tabId === 'audit') {
+                loadAuditLogs();
+            } else if (tabId === 'users') {
+                loadOperatorsDirectory();
+            }
+        }
+
+        // ------------------ AUTHENTICATION FLOW ------------------
+
+        async function triggerLogin() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+
+            const user = document.getElementById('loginUsername').value.trim();
+            const pass = document.getElementById('loginPassword').value.trim();
+
+            if (!user || !pass) {
+                errDiv.innerText = 'Operator username and credentials are required.';
+                errDiv.style.display = 'block';
+                return;
+            }
+
+            const body = new URLSearchParams({
+                username: user,
+                password: pass
+            });
+
+            try {
+                const res = await fetch('/auth/token', { method: 'POST', body });
+                if (!res.ok) {
+                    if (res.status === 401) {
+                        throw new Error('Authentication Failed. Check username and password credentials.');
+                    }
+                    throw new Error(`Service Unavailable (${res.status}). Connection dropped.`);
+                }
+                
+                const data = await res.json();
+                sessionToken = data.access_token;
+                localStorage.setItem('ctrlf_token', sessionToken);
+                
+                // Clear fields
+                document.getElementById('loginUsername').value = '';
+                document.getElementById('loginPassword').value = '';
+                
+                await checkSession();
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        function triggerLogout() {
+            sessionToken = null;
+            currentRole = null;
+            localStorage.removeItem('ctrlf_token');
+
+            if (systemStatusInterval) clearInterval(systemStatusInterval);
+            if (videoPollingInterval) clearInterval(videoPollingInterval);
+
+            document.getElementById('appContainer').classList.add('hidden');
+            document.getElementById('loginOverlay').classList.remove('hidden');
+            
+            // Clean interface
+            document.getElementById('searchGrid').innerHTML = `
+                <div class="empty-state">
+                    System Idle. Input query description or execute search to retrieve evidence records.
+                </div>
+            `;
+            
+            fetchSystemStatus();
+        }
+
+        // ------------------ BIDIRECTIONAL SEARCH SYNC & HIGHLIGHT ------------------
+
+        const searchField = document.getElementById('searchInput');
+        const highlightOverlay = document.getElementById('searchHighlight');
+
+        // Synced inputs
+        const filterCamera = document.getElementById('filterCamera');
+        const filterObject = document.getElementById('filterObject');
+        const filterAfter = document.getElementById('filterAfter');
+        const filterBefore = document.getElementById('filterBefore');
+        const filterRerank = document.getElementById('filterRerank');
+
+        // Regex pattern corresponding to query_parser.py
+        const filterRegex = /\b(camera|object|after|before):("[^"]+"|\S+)/gi;
+
+        // Perform overlay highlight logic
+        function updateHighlightOverlay(text) {
+            let html = escapeHtml(text);
+            
+            // Highlight tokens matches
+            html = html.replace(filterRegex, (match) => {
+                return `<span class="filter-token">${match}</span>`;
+            });
+            
+            // Render to overlay (with trailing space handling)
+            highlightOverlay.innerHTML = html + (text.endsWith(' ') ? ' ' : '');
+        }
+
+        // Sync scroll left on lateral input overflow
+        searchField.addEventListener('scroll', () => {
+            highlightOverlay.scrollLeft = searchField.scrollLeft;
+        });
+
+        // Sync text typing -> overlay and filter rail
+        searchField.addEventListener('input', () => {
+            if (isSyncingFromSidebar) return;
+            isSyncingFromQuery = true;
+
+            const text = searchField.value;
+            updateHighlightOverlay(text);
+            
+            // Parse filters to update filter rail sidebar
+            parseQueryToSidebar(text);
+
+            isSyncingFromQuery = false;
+        });
+
+        // Sync sidebar inputs -> search query string
+        function syncSidebarToQuery() {
+            if (isSyncingFromQuery) return;
+            isSyncingFromSidebar = true;
+
+            // Extract free text from query (remove existing filter tokens)
+            let queryText = searchField.value.replace(filterRegex, '').replace(/\s+/g, ' ').trim();
+
+            const cameraVal = filterCamera.value.trim();
+            const objectVal = filterObject.value.trim();
+            const afterVal = filterAfter.value.trim();
+            const beforeVal = filterBefore.value.trim();
+
+            let newQuery = queryText;
+            if (cameraVal) newQuery += ` camera:${cameraVal.includes(' ') ? `"${cameraVal}"` : cameraVal}`;
+            if (objectVal) newQuery += ` object:${objectVal.includes(' ') ? `"${objectVal}"` : objectVal}`;
+            if (afterVal) newQuery += ` after:${afterVal}`;
+            if (beforeVal) newQuery += ` before:${beforeVal}`;
+
+            newQuery = newQuery.trim();
+            searchField.value = newQuery;
+            updateHighlightOverlay(newQuery);
+
+            isSyncingFromSidebar = false;
+        }
+
+        // Bind sidebar inputs to sync
+        [filterCamera, filterObject, filterAfter, filterBefore].forEach(input => {
+            input.addEventListener('input', syncSidebarToQuery);
+        });
+
+        // Clear sidebar and text input
+        function clearFilters() {
+            filterCamera.value = '';
+            filterObject.value = '';
+            filterAfter.value = '';
+            filterBefore.value = '';
+            filterRerank.value = 'none';
+
+            searchField.value = '';
+            updateHighlightOverlay('');
+        }
+
+        // Parse filters inline matching and update sidebar values
+        function parseQueryToSidebar(q) {
+            // Reset sidebar fields first
+            filterCamera.value = '';
+            filterObject.value = '';
+            filterAfter.value = '';
+            filterBefore.value = '';
+
+            const matches = [...q.matchAll(filterRegex)];
+            matches.forEach(match => {
+                const key = match[1].toLowerCase();
+                const val = match[2].replace(/"/g, '').trim();
+
+                if (key === 'camera') {
+                    filterCamera.value = val;
+                } else if (key === 'object') {
+                    filterObject.value = val;
+                } else if (key === 'after') {
+                    filterAfter.value = val;
+                } else if (key === 'before') {
+                    filterBefore.value = val;
+                }
+            });
+        }
+
+        function setSearchMode(mode) {
+            isSearchMode = mode;
+            const btnSearch = document.getElementById('btnModeSearch');
+            const btnTrack = document.getElementById('btnModeTrack');
+            const trackPath = document.getElementById('trackingPathDisplay');
+
+            if (mode === 'search') {
+                btnSearch.style.borderColor = 'var(--accent-primary)';
+                btnSearch.style.color = 'var(--accent-primary)';
+                btnTrack.style.borderColor = 'var(--border-color)';
+                btnTrack.style.color = 'var(--text-main)';
+                trackPath.style.display = 'none';
+            } else {
+                btnTrack.style.borderColor = 'var(--accent-primary)';
+                btnTrack.style.color = 'var(--accent-primary)';
+                btnSearch.style.borderColor = 'var(--border-color)';
+                btnSearch.style.color = 'var(--text-main)';
+            }
+        }
+
+        // ------------------ API SEARCH & SUSPECT TRACK FLOW ------------------
+
+        async function loadIndexingStatus() {
+            try {
+                const res = await fetch('/videos', { headers: getHeaders() });
+                if (!res.ok) return;
+                const data = await res.json();
+                
+                const processingCount = data.videos.filter(v => v.status === 'processing').length;
+                const indIndicator = document.getElementById('indexingIndicator');
+                
+                if (processingCount > 0) {
+                    document.getElementById('indexingIndicatorText').innerText = `${processingCount} video${processingCount > 1 ? 's' : ''} currently indexing...`;
+                    indIndicator.style.display = 'flex';
+                } else {
+                    indIndicator.style.display = 'none';
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function executeSearch() {
+            const query = searchField.value.trim();
+            const grid = document.getElementById('searchGrid');
+            const loader = document.getElementById('searchLoadingBar');
+            const trackingDisplay = document.getElementById('trackingPathDisplay');
+
+            if (!query) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        Enter target moment description or query triggers to search records.
+                    </div>
+                `;
+                return;
+            }
+
+            // Display loading
+            loader.style.display = 'block';
+            trackingDisplay.style.display = 'none';
+            grid.innerHTML = '';
+
+            try {
+                // If in LIVE SUSPECT TRACKING MODE
+                if (isSearchMode === 'track') {
+                    const startCamVal = filterCamera.value.trim();
+                    const params = new URLSearchParams({ query: query });
+                    if (startCamVal) params.set('start_camera', startCamVal);
+
+                    const res = await fetch(`/events/track?${params}`, { headers: getHeaders() });
+                    if (!res.ok) {
+                        if (res.status === 401) return triggerLogout();
+                        throw new Error(`Retrieval engine returned ${res.status}`);
+                    }
+                    const data = await res.json();
+
+                    loader.style.display = 'none';
+
+                    if (!data.events || data.events.length === 0) {
+                        grid.innerHTML = '<div class="empty-state">NO MATCHES — try removing a filter or broadening the query</div>';
+                        return;
+                    }
+
+                    // Render Suspect Trajectory Path Nodes
+                    const nodesContainer = document.getElementById('pathNodesContainer');
+                    nodesContainer.innerHTML = '';
+                    
+                    let pathHtml = [];
+                    data.events.forEach((e, idx) => {
+                        pathHtml.push(`<div class="path-node">${escapeHtml(e.camera_id)}</div>`);
+                        if (idx < data.events.length - 1) {
+                            pathHtml.push('<span class="path-arrow">➔</span>');
+                        }
+                    });
+                    nodesContainer.innerHTML = pathHtml.join('');
+                    trackingDisplay.style.display = 'flex';
+
+                    // Render events
+                    let gridHtml = '';
+                    data.events.forEach(evt => {
+                        const hit = evt.hits[0];
+                        const ts = hit.timestamp || 0;
+                        const clipUrl = `/videos/${hit.video_id}/clip?start=${Math.max(0, ts - 5)}&end=${ts + 5}`;
+                        const rrfVal = hit.rrf_score || 0;
+
+                        gridHtml += `
+                            <div class="result-card" onclick="openClipPlayer('${hit.video_id}', ${Math.max(0, ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(evt.camera_id)}')">
+                                <div class="frame-placeholder">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg>
+                                    <span style="font-family:'Geist Mono', monospace; font-size:10px;">TACTICAL CLUSTER MATCH</span>
+                                    <div class="time-display mono">${formatMMSS(ts)}</div>
+                                </div>
+                                <div class="card-body">
+                                    <div class="card-header-row">
+                                        <span class="camera-badge mono">${escapeHtml(evt.camera_id)}</span>
+                                        <span class="score-badge mono">${rrfVal.toFixed(4)} RRF</span>
+                                    </div>
+                                    <div class="score-bar">
+                                        <div class="score-bar-fill" style="width: ${Math.min(100, rrfVal * 1500)}%;"></div>
+                                    </div>
+                                    <div class="card-snippet">
+                                        Suspect track cluster contains ${evt.hits.length} coordinate hits. Duration: ${(evt.end_time - evt.start_time).toFixed(1)}s.
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    grid.innerHTML = gridHtml;
+
+                } else {
+                    // Standard Search Mode
+                    const params = new URLSearchParams({ q: query });
+                    
+                    const camVal = filterCamera.value.trim();
+                    const objectVal = filterObject.value.trim();
+                    const afterVal = filterAfter.value.trim();
+                    const beforeVal = filterBefore.value.trim();
+                    const rerankVal = filterRerank.value;
+
+                    if (camVal) params.set('camera_id', camVal);
+                    if (objectVal) params.set('object_label', objectVal);
+                    if (afterVal) params.set('start_ts', parseSeconds(afterVal));
+                    if (beforeVal) params.set('end_ts', parseSeconds(beforeVal));
+                    if (rerankVal && rerankVal !== 'none') params.set('rerank', rerankVal);
+
+                    const res = await fetch(`/search?${params}`, { headers: getHeaders() });
+                    if (!res.ok) {
+                        if (res.status === 401) return triggerLogout();
+                        throw new Error(`Search failed: code ${res.status}`);
+                    }
+                    const data = await res.json();
+
+                    loader.style.display = 'none';
+
+                    if (!data.results || data.results.length === 0) {
+                        grid.innerHTML = '<div class="empty-state">NO MATCHES — try removing a filter or broadening the query</div>';
+                        return;
+                    }
+
+                    let gridHtml = '';
+                    data.results.forEach(hit => {
+                        const ts = hit.timestamp || 0;
+                        const cam = hit.camera_id || 'unknown';
+                        const clipUrl = hit.clip_url;
+                        const score = hit.rrf_score || hit.rerank_score || 0;
+                        const scoreLabel = hit.rerank_score ? 'RERANK' : 'RRF';
+
+                        gridHtml += `
+                            <div class="result-card" onclick="openClipPlayer('${hit.video_id}', ${maxZero(ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(cam)}')">
+                                <div class="frame-placeholder">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                                    <span style="font-family:'Geist Mono', monospace; font-size:10px;">HYBRID RETRIEVAL HIT</span>
+                                    <div class="time-display mono">${formatMMSS(ts)}</div>
+                                </div>
+                                <div class="card-body">
+                                    <div class="card-header-row">
+                                        <span class="camera-badge mono">${escapeHtml(cam)}</span>
+                                        <span class="score-badge mono">${score.toFixed(4)} ${scoreLabel}</span>
+                                    </div>
+                                    <div class="score-bar">
+                                        <div class="score-bar-fill" style="width: ${Math.min(100, hit.rerank_score ? score * 100 : score * 1500)}%;"></div>
+                                    </div>
+                                    <div class="card-snippet">
+                                        Segment matches query target. Confidence parameters match requirements.
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    grid.innerHTML = gridHtml;
+                }
+            } catch (err) {
+                loader.style.display = 'none';
+                grid.innerHTML = `<div class="empty-state" style="color:var(--accent-error);">CRITICAL RETRIEVAL FAILURE: ${escapeHtml(err.message)}</div>`;
+            }
+        }
+
+        function maxZero(v) {
+            return Math.max(0.0, v);
+        }
+
+        // ------------------ VIDEO EVIDENCE LIBRARY FLOW ------------------
+
+        async function loadVideosList() {
+            const loader = document.getElementById('libraryLoadingBar');
+            loader.style.display = 'block';
+
+            try {
+                const res = await fetch('/videos', { headers: getHeaders() });
+                if (!res.ok) {
+                    if (res.status === 401) return triggerLogout();
+                    throw new Error();
+                }
+                const data = await res.json();
+
+                loader.style.display = 'none';
+
+                const tbody = document.getElementById('libraryTableBody');
+                if (!data.videos || data.videos.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="border:none;">No videos uploaded yet.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                data.videos.forEach(v => {
+                    let statusClass = 'badge';
+                    if (v.status === 'indexed') statusClass += ' success';
+                    else if (v.status === 'failed') statusClass += ' danger';
+                    else statusClass += ' warning pulse'; // processing
+
+                    const displayId = v.video_id.substring(0, 8);
+                    const fileDate = new Date(v.uploaded_at).toLocaleString();
+
+                    html += `
+                        <tr>
+                            <td class="mono" title="${v.video_id}">${displayId}...</td>
+                            <td>${escapeHtml(v.filename)}</td>
+                            <td class="mono">${escapeHtml(v.camera_id || '—')}</td>
+                            <td><span class="${statusClass}">${v.status}</span></td>
+                            <td class="mono">${escapeHtml(v.uploaded_by || '—')}</td>
+                            <td class="mono">${fileDate}</td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (err) {
+                loader.style.display = 'none';
+                console.error(err);
+            }
+        }
+
+        // Handle File Ingest upload
+        async function uploadVideoFile() {
+            const errDiv = document.getElementById('uploadError');
+            errDiv.style.display = 'none';
+
+            const fileInput = document.getElementById('uploadFile');
+            const camInput = document.getElementById('uploadCamera');
+            const statusBox = document.getElementById('uploadStatusBox');
+            const bar = document.getElementById('uploadProgressBar');
+            const percentText = document.getElementById('uploadProgressPercent');
+            const statusText = document.getElementById('uploadStatusText');
+
+            if (!fileInput.files || fileInput.files.length === 0) {
+                errDiv.innerText = 'Error: A valid video source file is required.';
+                errDiv.style.display = 'block';
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const camera_id = camInput.value.trim();
+
+            // Validate extension client-side
+            const allowed = ['.mp4', '.avi', '.mov', '.mkv', '.webm'];
+            const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+            if (!allowed.includes(ext)) {
+                errDiv.innerText = `Error: Unsupported extension '${ext}'. Allowed: MP4, AVI, MOV, MKV, WEBM.`;
+                errDiv.style.display = 'block';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+            if (camera_id) formData.append('camera_id', camera_id);
+
+            // Display progress container
+            statusBox.classList.remove('hidden');
+            bar.style.width = '0%';
+            percentText.innerText = '0%';
+            statusText.innerText = 'Uploading payload...';
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/videos', true);
+            xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`);
+
+            xhr.upload.onprogress = (e) => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    bar.style.width = `${percent}%`;
+                    percentText.innerText = `${percent}%`;
+                    if (percent === 100) {
+                        statusText.innerText = 'Processing video chunks on Server...';
+                    }
+                }
+            };
+
+            xhr.onload = () => {
+                statusBox.classList.add('hidden');
+                if (xhr.status === 200 || xhr.status === 201) {
+                    fileInput.value = '';
+                    camInput.value = '';
+                    loadVideosList();
+                } else {
+                    let errMsg = 'Ingestion rejected by server.';
+                    try {
+                        const parsed = JSON.parse(xhr.responseText);
+                        errMsg = parsed.detail || errMsg;
+                    } catch {}
+                    errDiv.innerText = `Ingestion Failed: ${errMsg}`;
+                    errDiv.style.display = 'block';
+                }
+            };
+
+            xhr.onerror = () => {
+                statusBox.classList.add('hidden');
+                errDiv.innerText = 'Network error during evidence upload.';
+                errDiv.style.display = 'block';
+            };
+
+            xhr.send(formData);
+        }
+
+        // ------------------ AUDIT TRAIL VIEW ------------------
+
+        async function loadAuditLogs() {
+            const loader = document.getElementById('auditLoadingBar');
+            loader.style.display = 'block';
+
+            try {
+                const res = await fetch('/auth/audit', { headers: getHeaders() });
+                if (!res.ok) {
+                    if (res.status === 401) return triggerLogout();
+                    throw new Error();
+                }
+                const data = await res.json();
+
+                loader.style.display = 'none';
+
+                const tbody = document.getElementById('auditTableBody');
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="empty-state" style="border:none;">No audit events recorded.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                data.forEach(log => {
+                    const stamp = new Date(log.created_at).toLocaleString();
+                    html += `
+                        <tr>
+                            <td>${stamp}</td>
+                            <td>${escapeHtml(log.username)}</td>
+                            <td><span class="badge ${log.action === 'login' ? 'success' : 'warning'}">${escapeHtml(log.action)}</span></td>
+                            <td>${escapeHtml(log.detail || '—')}</td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (err) {
+                loader.style.display = 'none';
+                console.error(err);
+            }
+        }
+
+        // ------------------ OPERATOR USER MANAGEMENT VIEW ------------------
+
+        async function loadOperatorsDirectory() {
+            const loader = document.getElementById('usersLoadingBar');
+            loader.style.display = 'block';
+
+            try {
+                const res = await fetch('/auth/users', { headers: getHeaders() });
+                if (!res.ok) {
+                    if (res.status === 401) return triggerLogout();
+                    throw new Error();
+                }
+                const data = await res.json();
+
+                loader.style.display = 'none';
+
+                const tbody = document.getElementById('usersTableBody');
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="2" class="empty-state" style="border:none;">No users registered.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                data.forEach(u => {
+                    html += `
+                        <tr>
+                            <td>${escapeHtml(u.username)}</td>
+                            <td><span class="badge success">${escapeHtml(u.role)}</span></td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (err) {
+                loader.style.display = 'none';
+                console.error(err);
+            }
+        }
+
+        async function registerOperator() {
+            const errDiv = document.getElementById('userError');
+            const successDiv = document.getElementById('userSuccess');
+            
+            errDiv.style.display = 'none';
+            successDiv.classList.add('hidden');
+
+            const name = document.getElementById('newUserUsername').value.trim();
+            const pass = document.getElementById('newUserPassword').value.trim();
+            const role = document.getElementById('newUserRole').value;
+
+            if (!name || !pass) {
+                errDiv.innerText = 'Username and security credentials are required.';
+                errDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const res = await fetch('/auth/users', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...getHeaders()
+                    },
+                    body: JSON.stringify({
+                        username: name,
+                        password: pass,
+                        role: role
+                    })
+                });
+
+                if (!res.ok) {
+                    let msg = 'Registration failed.';
+                    try {
+                        const d = await res.json();
+                        msg = d.detail || msg;
+                    } catch {}
+                    throw new Error(msg);
+                }
+
+                // Clear fields
+                document.getElementById('newUserUsername').value = '';
+                document.getElementById('newUserPassword').value = '';
+                document.getElementById('newUserRole').value = 'viewer';
+
+                successDiv.classList.remove('hidden');
+                loadOperatorsDirectory();
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        // ------------------ SECURE CLIP PLAYER & CUSTOM CONTROL ------------------
+
+        async function openClipPlayer(videoId, start, end, targetTime, camera_id) {
+            const modal = document.getElementById('clipModal');
+            modal.style.display = 'flex';
+            
+            activeVideoId = videoId;
+            activeVideoTranscripts = [];
+            activeClipStart = start;
+            
+            document.getElementById('modalCameraId').innerText = `CAMERA: ${camera_id.toUpperCase()}`;
+            document.getElementById('modalTimestamp').innerText = `TIME OFFSET: ${formatMMSS(targetTime)}`;
+
+            // Reset player states
+            videoErrorOverlay.style.display = 'none';
+            subtitleOverlay.style.display = 'none';
+            videoPlayer.removeAttribute('src');
+            playerPlayBtn.innerText = 'PLAY';
+
+            // Reset summarizer states
+            document.getElementById('summarizerIdle').classList.remove('hidden');
+            document.getElementById('summarizerLoading').classList.add('hidden');
+            document.getElementById('summarizerResult').classList.add('hidden');
+
+            const clipUrl = `/videos/${videoId}/clip?start=${start}&end=${end}`;
+
+            try {
+                // Securely fetch clip using credentials header
+                const res = await fetch(clipUrl, { headers: getHeaders() });
+                
+                if (!res.ok) {
+                    if (res.status === 401) {
+                        closeClipModal();
+                        return triggerLogout();
+                    }
+                    throw new Error(`Failed to load clip binary. Server status: ${res.status}`);
+                }
+
+                const blob = await res.blob();
+                const localUrl = URL.createObjectURL(blob);
+                
+                videoPlayer.src = localUrl;
+                videoPlayer.load();
+
+                // Seek player to the target moment
+                videoPlayer.addEventListener('loadedmetadata', function onMetadata() {
+                    activeVideoDuration = videoPlayer.duration;
+                    
+                    // Seek to relative middle offset in the cut clip
+                    const offset = targetTime - start;
+                    videoPlayer.currentTime = Math.max(0, Math.min(activeVideoDuration, offset));
+                    
+                    videoPlayer.removeEventListener('loadedmetadata', onMetadata);
+                });
+
+                // Fetch Subtitles Transcript
+                await fetchTranscriptsForClip(videoId, start, end);
+            } catch (err) {
+                videoErrorText.innerText = `SECURE INGEST ERROR: ${err.message}`;
+                videoErrorOverlay.style.display = 'flex';
+            }
+        }
+
+        async function fetchTranscriptsForClip(videoId, start, end) {
+            try {
+                const res = await fetch(`/videos/${videoId}/transcripts`, { headers: getHeaders() });
+                if (!res.ok) return;
+                const data = await res.json();
+                
+                // Store transcripts mapped to the crop clip offsets
+                activeVideoTranscripts = data.transcripts.map(t => {
+                    return {
+                        clipStart: Math.max(0, t.start_time - start),
+                        clipEnd: t.end_time - start,
+                        text: t.text
+                    };
+                });
+            } catch (err) {
+                console.error('Failed to parse transcription data for subtitles:', err);
+            }
+        }
+
+        // Custom player event listener hooks
+        videoPlayer.addEventListener('timeupdate', () => {
+            if (activeVideoDuration > 0) {
+                const pct = (videoPlayer.currentTime / activeVideoDuration) * 100;
+                videoSeek.value = pct;
+                playerTimeDisplay.innerText = `${formatMMSS(videoPlayer.currentTime)} / ${formatMMSS(activeVideoDuration)}`;
+            }
+
+            // Sync transcription overlay
+            const curTime = videoPlayer.currentTime;
+            const activeSub = activeVideoTranscripts.find(t => curTime >= t.clipStart && curTime <= t.clipEnd);
+
+            if (activeSub) {
+                subtitleOverlay.innerText = activeSub.text;
+                subtitleOverlay.style.display = 'block';
+            } else {
+                subtitleOverlay.style.display = 'none';
+            }
+        });
+
+        videoSeek.addEventListener('input', () => {
+            if (activeVideoDuration > 0) {
+                const targetTime = (videoSeek.value / 100) * activeVideoDuration;
+                videoPlayer.currentTime = targetTime;
+            }
+        });
+
+        function togglePlayPause() {
+            if (videoPlayer.paused) {
+                videoPlayer.play();
+                playerPlayBtn.innerText = 'PAUSE';
+            } else {
+                videoPlayer.pause();
+                playerPlayBtn.innerText = 'PLAY';
+            }
+        }
+
+        function toggleVolume() {
+            const btn = document.getElementById('btnPlayerMuted');
+            if (videoPlayer.muted) {
+                videoPlayer.muted = false;
+                btn.innerText = 'MUTE';
+            } else {
+                videoPlayer.muted = true;
+                btn.innerText = 'UNMUTE';
+            }
+        }
+
+        function toggleFullscreen() {
+            if (videoPlayer.requestFullscreen) {
+                videoPlayer.requestFullscreen();
+            } else if (videoPlayer.webkitRequestFullscreen) { /* Safari */
+                videoPlayer.webkitRequestFullscreen();
+            } else if (videoPlayer.msRequestFullscreen) { /* IE11 */
+                videoPlayer.msRequestFullscreen();
+            }
+        }
+
+        function closeClipModal() {
+            videoPlayer.pause();
+            // Free memory object URL
+            if (videoPlayer.src) {
+                URL.revokeObjectURL(videoPlayer.src);
+            }
+            document.getElementById('clipModal').style.display = 'none';
+            activeVideoId = null;
+        }
+
+        // ESC key close
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const modal = document.getElementById('clipModal');
+                if (modal.style.display === 'flex') {
+                    closeClipModal();
+                }
+            }
+        });
+
+        // ------------------ TIMELINE SUMMARIZATION FLOW ------------------
+
+        async function requestTimelineSummary() {
+            if (!activeVideoId) return;
+
+            const idle = document.getElementById('summarizerIdle');
+            const loading = document.getElementById('summarizerLoading');
+            const result = document.getElementById('summarizerResult');
+
+            idle.classList.add('hidden');
+            loading.classList.remove('hidden');
+            result.classList.add('hidden');
+
+            const chunkSecs = document.getElementById('summarizeChunkSecs').value;
+
+            try {
+                // Defaulting to offline/local summarized engine
+                const res = await fetch(`/videos/${activeVideoId}/summarize?chunk_seconds=${chunkSecs}&backend=local`, { headers: getHeaders() });
+                
+                if (!res.ok) {
+                    if (res.status === 401) {
+                        closeClipModal();
+                        return triggerLogout();
+                    }
+                    throw new Error(`Summarizer engine failed (code ${res.status})`);
+                }
+                const data = await res.json();
+
+                loading.classList.add('hidden');
+                
+                document.getElementById('summarizerText').innerHTML = `<strong>Synthesized Narrative:</strong><br>${escapeHtml(data.summary)}`;
+
+                const chunksContainer = document.getElementById('summarizerChunks');
+                chunksContainer.innerHTML = '';
+
+                let chunksHtml = '';
+                data.chunks.forEach(chunk => {
+                    let tagsHtml = '';
+                    if (chunk.objects && chunk.objects.length > 0) {
+                        chunk.objects.forEach(obj => {
+                            tagsHtml += `<span class="chunk-tag">${escapeHtml(obj.label)} (${obj.count})</span>`;
+                        });
+                    }
+
+                    chunksHtml += `
+                        <div class="chunk-item" onclick="seekPlayerToOffset(${chunk.start})">
+                            <div class="chunk-time">${formatMMSS(chunk.start)} - ${formatMMSS(chunk.end)}</div>
+                            ${chunk.transcript ? `<div class="chunk-text">"${escapeHtml(chunk.transcript)}"</div>` : ''}
+                            ${tagsHtml ? `<div class="chunk-tags">${tagsHtml}</div>` : '<div style="font-size:9px; color:#555;">[No objects detected]</div>'}
+                        </div>
+                    `;
+                });
+                chunksContainer.innerHTML = chunksHtml;
+
+                result.classList.remove('hidden');
+            } catch (err) {
+                loading.classList.add('hidden');
+                idle.innerHTML = `<span style="color:var(--accent-error);">Synthesis Failed: ${escapeHtml(err.message)}</span>`;
+                idle.classList.remove('hidden');
+            }
+        }
+
+        // Interactive timeline chunk click seek
+        function seekPlayerToOffset(secs) {
+            const relativeSecs = secs - activeClipStart;
+            videoPlayer.currentTime = Math.max(0, Math.min(activeVideoDuration, relativeSecs));
+            if (videoPlayer.paused) {
+                videoPlayer.play();
+                playerPlayBtn.innerText = 'PAUSE';
+            }
+        }
+
+        // ------------------ RUN PAGE LOAD INITIALIZATION ------------------
+        checkSession();
+
+    </script>
+</body>
+</html>
