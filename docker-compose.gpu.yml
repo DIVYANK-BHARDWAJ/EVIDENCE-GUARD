@@ -1,0 +1,14 @@
+# Optional NVIDIA GPU overlay for Linux hosts:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+services:
+  worker:
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    command: celery -A workers.celery_app worker --loglevel=info -Q celery,vision,audio --concurrency=1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
