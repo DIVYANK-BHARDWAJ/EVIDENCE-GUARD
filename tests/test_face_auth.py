@@ -122,12 +122,11 @@ def test_admin_can_enroll_user(client, db_session):
     response = _enroll(client, token, target.id)
     assert response.status_code == 200
     body = response.json()
-    assert body == {
-        "success": True,
-        "username": "face-operator",
-        "enrolled": True,
-        "samples_processed": 5,
-    }
+    assert body["success"] is True
+    assert body["username"] == "face-operator"
+    assert body["enrolled"] is True
+    assert body["samples_processed"] == 5
+    assert body["replaced"] is False
     assert "embedding" not in response.text
     profile = db_session.query(FaceProfile).filter(FaceProfile.user_id == target.id).one()
     assert profile.is_active is True

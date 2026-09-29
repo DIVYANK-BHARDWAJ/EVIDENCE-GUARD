@@ -35,6 +35,12 @@ class FakeMail:
     def send_security_notification(self, **kwargs):
         self.sent.append({"kind": "security", **kwargs})
 
+    def send_account_suspended(self, **kwargs):
+        self.sent.append({"kind": "suspended", **kwargs})
+
+    def send_account_deleted(self, **kwargs):
+        self.sent.append({"kind": "deleted", **kwargs})
+
 
 @pytest.fixture
 def mail(monkeypatch):
@@ -491,10 +497,9 @@ def test_operator_can_remove_own_face(client, db_session, monkeypatch):
     ))
     db_session.commit()
     response = client.delete("/auth/face/me", headers=bearer(create_access_token(user.username, "viewer")))
-    assert response.status_code == 200
-    assert response.json()["enrolled"] is False
-    assert b"template" not in response.content
-    assert db_session.query(FaceProfile).filter(FaceProfile.user_id == user.id).count() == 0
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "ADMIN_REQUIRED"
+    assert db_session.query(FaceProfile).filter(FaceProfile.user_id == user.id, FaceProfile.is_active.is_(True)).count() == 1
 
 
 def test_email_otp_then_face_required_before_jwt(client, db_session, mail, monkeypatch):

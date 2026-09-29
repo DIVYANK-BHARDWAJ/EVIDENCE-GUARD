@@ -20,8 +20,11 @@ from api.dependencies import get_qdrant, get_db
 from api.auth import router as auth_router, get_current_user, require_role, log_action, ensure_default_admin, ensure_configured_admin_email
 from api.face_auth import router as face_auth_router
 from api.accounts import router as accounts_router
+from api.admin_center import router as admin_center_router
+from api.face_requests import router as face_requests_router
 from api.query_parser import parse_query, reciprocal_rank_fusion
 from core.search import search_segments
+from core.pipeline_status import build_ai_status
 from core.summarizer import summarize_video, SummarizerError
 from sqlalchemy import text
 from common.database import init_db
@@ -56,7 +59,37 @@ async def lifespan(app: FastAPI):
     init_db()
     ensure_default_admin()
     ensure_configured_admin_email()
+    try:
+        from common.database import SessionLocal
+        from services.face_enrollment import expire_due_requests
+
+        db = SessionLocal()
+        try:
+            expire_due_requests(db)
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"Face enrollment cleanup skipped: {type(exc).__name__}")
     import threading
+
+    def _expire_face_requests_loop():
+        import time
+
+        while True:
+            time.sleep(3600)
+            try:
+                from common.database import SessionLocal
+                from services.face_enrollment import expire_due_requests
+
+                db = SessionLocal()
+                try:
+                    expire_due_requests(db)
+                finally:
+                    db.close()
+            except Exception:
+                continue
+
+    threading.Thread(target=_expire_face_requests_loop, daemon=True).start()
     threading.Thread(target=_warm_face_models, daemon=True).start()
     yield
 
@@ -64,6 +97,8 @@ app = FastAPI(title="EvidenceGuard", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(face_auth_router)
 app.include_router(accounts_router)
+app.include_router(admin_center_router)
+app.include_router(face_requests_router)
 
 model_id = "openai/clip-vit-base-patch32"
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -77,6 +112,16 @@ except Exception as e:
     model, processor = None, None
 
 os.makedirs("uploads", exist_ok=True)
+
+@app.get("/static/index.html")
+def index_html():
+    """Serve the app shell without caching so timeline UI updates are visible."""
+    from fastapi.responses import FileResponse
+    return FileResponse(
+        "static/index.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
@@ -133,6 +178,9 @@ async def upload_video(
     db: Session = Depends(get_db),
 ):
     """Uploads a video and triggers the ingestion pipeline."""
+    from services.admin_ops import assert_upload_camera
+
+    assert_upload_camera(db, user, camera_id)
     file_extension = os.path.splitext(file.filename or "")[1].lower()
     if file_extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -301,6 +349,9 @@ def search_videos(
     qdrant = Depends(get_qdrant),
 ):
     """Searches indexed video segments using semantic embeddings with metadata filters."""
+    from services.admin_ops import assert_search_camera
+
+    assert_search_camera(db, user, camera_id)
     try:
         response = search_segments(
             q,
@@ -354,6 +405,26 @@ def summarize_video_endpoint(
         f"video={video_id} backend={result['backend']} segments={len(result['chunks'])}",
     )
     return result
+
+
+@app.get("/videos/{video_id}/ai-status")
+def video_ai_status(
+    video_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    qdrant=Depends(get_qdrant),
+):
+    """Report YOLO, Whisper, and CLIP progress for one video. No stack traces."""
+    if not VIDEO_ID_PATTERN.match(video_id):
+        raise HTTPException(status_code=400, detail="Invalid video_id")
+    if db.query(Video).filter(Video.id == video_id).first() is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    status = build_ai_status(db, video_id, qdrant)
+    if user.role != "admin" or not status["debug_enabled"]:
+        for stage in ("yolo", "whisper", "clip"):
+            status[stage].pop("error_code", None)
+        status["debug_enabled"] = False
+    return status
 
 @app.get("/videos/{video_id}/transcripts")
 def get_video_transcripts(

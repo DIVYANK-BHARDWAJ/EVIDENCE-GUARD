@@ -34,6 +34,10 @@ def test_build_chunk_captions_groups_by_window(db_session):
     first = chunks[0]
     assert first["transcript"] == "hello there"
     assert {"label": "person", "count": 2} in first["objects"]
+    assert first["moments"] == [
+        {"time": 3.0, "labels": [{"label": "person", "count": 1}]},
+        {"time": 4.0, "labels": [{"label": "person", "count": 1}]},
+    ]
 
     second = chunks[1]
     assert second["transcript"] == "a car pulled up"
@@ -50,7 +54,9 @@ def test_local_backend_is_deterministic_and_mentions_activity(db_session):
     out = LocalTemplateBackend().summarize("v1", chunks)
 
     assert "person" in out and "car" in out
-    assert "Timeline:" in out
+    assert "When it was detected:" in out
+    assert "0:03 — person" in out
+    assert "0:36 — car" in out
     # Deterministic: same input -> identical output.
     assert out == LocalTemplateBackend().summarize("v1", chunks)
 
@@ -86,7 +92,13 @@ def test_summarize_video_end_to_end(db_session):
     assert result["video_id"] == "v1"
     assert result["backend"] == "local"
     assert len(result["chunks"]) == 2
-    assert "Timeline:" in result["summary"]
+    assert "When it was detected:" in result["summary"]
+    assert "0:03 — person" in result["summary"]
+    assert "At 0:03, a person is in view." in result["summary"]
+    assert "a car appears" in result["summary"]
+    assert "walking" not in result["summary"].lower()
+    person = next(track for track in result["tracks"] if track["label"] == "person")
+    assert person["spans"] == [{"start": 3.0, "end": 4.0}]
 
 
 # --- HTTP endpoint ---

@@ -53,6 +53,57 @@ class EmailService:
             html=_approved_html(full_name, username),
         )
 
+    def send_face_review_request(
+        self,
+        *,
+        to_email: str,
+        full_name: str,
+        username: str,
+        role: str,
+        email_mask: str,
+        request_id: str,
+        submitted_at: str,
+        review_link: str,
+    ) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Face Enrollment Review Required",
+            text=_face_review_text(full_name, username, role, email_mask, request_id, submitted_at, review_link),
+            html=_face_review_html(full_name, username, role, email_mask, request_id, submitted_at, review_link),
+        )
+
+    def send_face_enrollment_approved(self, *, to_email: str, full_name: str) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Face ID Activated",
+            text=_face_approved_text(full_name),
+            html=_face_approved_html(full_name),
+        )
+
+    def send_face_enrollment_rejected(self, *, to_email: str, full_name: str, reason: str) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Face Enrollment Requires Action",
+            text=_face_rejected_text(full_name, reason),
+            html=_face_rejected_html(full_name, reason),
+        )
+
+    def send_account_suspended(self, *, to_email: str, full_name: str, username: str) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Account Suspended",
+            text=_account_suspended_text(full_name, username),
+            html=_account_suspended_html(full_name, username),
+        )
+
+    def send_account_deleted(self, *, to_email: str, full_name: str, username: str) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Account Deleted",
+            text=_account_deleted_text(full_name, username),
+            html=_account_deleted_html(full_name, username),
+        )
+
     def send_security_notification(self, *, to_email: str, full_name: str, message: str) -> None:
         self._send(
             to_email=to_email,
@@ -396,4 +447,157 @@ def _security_html(full_name: str, message: str) -> str:
         title="Security notice",
         body=body,
         footer="EVIDENCEGUARD // ACCOUNT PROTECTION",
+    )
+
+
+def _account_suspended_text(full_name: str, username: str) -> str:
+    return (
+        f"Hello {full_name},\n"
+        "Your EvidenceGuard operator account has been suspended by an administrator.\n"
+        f"Username: {username}\n"
+        "Status: SUSPENDED\n"
+        "Access is currently disabled.\n"
+    )
+
+
+def _account_suspended_html(full_name: str, username: str) -> str:
+    body = (
+        f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">Your EvidenceGuard operator account has been suspended by an administrator. Access is currently disabled.</p>"
+        + _row("USERNAME", _esc(username))
+        + _row("STATUS", "SUSPENDED")
+    )
+    return _frame(
+        page="#140808",
+        card="#1a1010",
+        accent="#FFB800",
+        kicker="SECURE ACCESS CONTROL",
+        title="Account suspended",
+        body=body,
+        footer="EVIDENCEGUARD // CONTACT AN ADMINISTRATOR",
+    )
+
+
+def _account_deleted_text(full_name: str, username: str) -> str:
+    return (
+        f"Hello {full_name},\n"
+        "Your EvidenceGuard operator account has been permanently deleted.\n"
+        f"Username: {username}\n"
+        "Password credentials, Face ID enrollment, and access permissions are no longer valid.\n"
+        "Create a new account and complete approval again.\n"
+    )
+
+
+def _account_deleted_html(full_name: str, username: str) -> str:
+    body = (
+        f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">Your EvidenceGuard operator account has been permanently deleted. Previous credentials and Face ID enrollment are no longer valid.</p>"
+        + _row("USERNAME", _esc(username))
+        + "<p style=\"margin:12px 0 0;color:#8A9A94;\">Create a new account, verify email, and wait for administrator approval.</p>"
+    )
+    return _frame(
+        page="#140808",
+        card="#1a1010",
+        accent="#f87171",
+        kicker="SECURE ACCESS CONTROL",
+        title="Account permanently removed",
+        body=body,
+        footer="EVIDENCEGUARD // NO BIOMETRIC DATA INCLUDED",
+    )
+
+
+def _face_review_text(full_name, username, role, email_mask, request_id, submitted_at, review_link) -> str:
+    return (
+        "EVIDENCEGUARD BIOMETRIC ACCESS CONTROL\n"
+        "FACE ENROLLMENT REQUEST\n"
+        f"OPERATOR {full_name}\n"
+        f"USERNAME {username}\n"
+        f"ROLE {role}\n"
+        f"EMAIL {email_mask}\n"
+        f"REQUEST {request_id}\n"
+        "SAMPLES 5\n"
+        f"SUBMITTED {submitted_at}\n"
+        "STATUS PENDING ADMIN REVIEW\n"
+        f"REVIEW REQUEST {review_link}\n"
+    )
+
+
+def _face_review_html(full_name, username, role, email_mask, request_id, submitted_at, review_link) -> str:
+    body = (
+        "<p style=\"margin:0 0 12px;\">A new operator has requested Face ID enrollment.</p>"
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        + _row("OPERATOR", _esc(full_name))
+        + _row("USERNAME", _esc(username))
+        + _row("ROLE", _esc(role.upper()))
+        + _row("EMAIL", _esc(email_mask))
+        + _row("REQUEST", _esc(request_id))
+        + _row("SAMPLES", "5")
+        + _row("SUBMITTED", _esc(submitted_at))
+        + _row("STATUS", "PENDING ADMIN REVIEW")
+        + "</table>"
+        f'<p style="margin:16px 0 0;"><a href="{_esc(review_link)}" style="color:#00FF88;">REVIEW REQUEST</a></p>'
+        f'<p style="margin:8px 0 0;color:#8A9A94;">{_esc(review_link)}</p>'
+    )
+    return _frame(
+        page="#050807",
+        card="#0B1110",
+        accent="#00FF88",
+        kicker="BIOMETRIC ACCESS CONTROL",
+        title="Face enrollment request",
+        body=body,
+        footer="EVIDENCEGUARD // IMAGES STAY INSIDE THE REVIEW PAGE",
+    )
+
+
+def _face_approved_text(full_name: str) -> str:
+    return (
+        f"Hello {full_name},\n"
+        "Your Face ID enrollment request has been approved.\n"
+        "FACE AUTHENTICATION ACTIVE\n"
+        "Use AUTHENTICATE WITH FACE ID. Email OTP is still required.\n"
+    )
+
+
+def _face_approved_html(full_name: str) -> str:
+    body = (
+        f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">Your Face ID enrollment request has been approved.</p>"
+        + _row("FACE AUTHENTICATION", "ACTIVE")
+        + "<p style=\"margin:12px 0 0;color:#8A9A94;\">You may use AUTHENTICATE WITH FACE ID. Email OTP verification is still required.</p>"
+    )
+    return _frame(
+        page="#050807",
+        card="#0B1110",
+        accent="#00FF88",
+        kicker="BIOMETRIC ACCESS CONTROL",
+        title="Face ID activated",
+        body=body,
+        footer="EVIDENCEGUARD // OPERATOR AUTHENTICATION",
+    )
+
+
+def _face_rejected_text(full_name: str, reason: str) -> str:
+    return (
+        f"Hello {full_name},\n"
+        "Your Face ID request was not approved.\n"
+        f"Reason: {reason}\n"
+        "You may submit a new enrollment request.\n"
+    )
+
+
+def _face_rejected_html(full_name: str, reason: str) -> str:
+    body = (
+        f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">Your enrollment request was reviewed and not approved.</p>"
+        + _row("REASON", _esc(reason))
+        + "<p style=\"margin:12px 0 0;color:#8A9A94;\">You may submit a new enrollment request from your operator profile.</p>"
+    )
+    return _frame(
+        page="#140808",
+        card="#1a1010",
+        accent="#FFB800",
+        kicker="BIOMETRIC ACCESS CONTROL",
+        title="Face enrollment requires action",
+        body=body,
+        footer="EVIDENCEGUARD // NO IMAGES INCLUDED",
     )

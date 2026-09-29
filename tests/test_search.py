@@ -200,6 +200,19 @@ def test_search_local_rerank_returns_scored_results(client, auth_headers, db_ses
     assert all("rerank_score" in r for r in results)
 
 
+def test_search_skips_vectors_for_deleted_videos(client, auth_headers, db_session, mock_qdrant, fake_clip):
+    seed_points(mock_qdrant, [
+        (1, {"video_id": "live-video", "timestamp": 4.0, "camera_id": "cam-1", "path": "live.jpg"}),
+    ], db=db_session)
+    mock_qdrant.upsert(
+        collection_name="video_frames",
+        points=[PointStruct(id=99, vector=[UNIT] * VECTOR_SIZE, payload={"video_id": "deleted-video", "timestamp": 1.0, "camera_id": "old"})],
+    )
+    response = client.get("/search?q=person&limit=1", headers=auth_headers)
+    assert response.status_code == 200
+    assert [row["video_id"] for row in response.json()["results"]] == ["live-video"]
+
+
 def test_search_rerank_none_is_noop(client, auth_headers, db_session, mock_qdrant, fake_clip):
     # rerank=none must behave exactly like the default (no rerank_score attached).
     seed_points(mock_qdrant, [

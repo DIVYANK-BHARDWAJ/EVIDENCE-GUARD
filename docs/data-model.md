@@ -99,6 +99,14 @@ Audit rows record that an action occurred. They are not a narrative of the inves
 
 There is one point per sampled frame (about 1 FPS), not one point per video. Search filters use the payload indexes, then fusion collapses points that share `(video_id, rounded timestamp)` with transcript and detection hits.
 
+## `cameras` and `user_camera_access`
+
+Administrators register cameras in `cameras` (`camera_id` unique, `status` `active` or `inactive`). Deactivating a camera keeps historical videos. Deleting the camera row does not delete those videos. `DELETE /admin/cameras/{camera_id}/evidence` is the only operation that removes that camera's videos, detections, transcripts, transitions, files, and Qdrant points. It filters `video_frames` by `camera_id` and does not drop the collection.
+
+`user_camera_access` grants `view`, `search`, and `upload` per operator. Administrators are not limited by these rows. An operator with no rows keeps the previous global search and upload behavior.
+
+`face_profiles.enrolled_by_admin_id` records which administrator stored the operator template. That template is not used by CLIP, YOLO, Whisper, or Qdrant search.
+
 ## Filesystem
 
 | Path | Contents |

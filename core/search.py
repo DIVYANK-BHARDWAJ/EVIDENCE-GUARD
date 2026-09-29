@@ -12,7 +12,7 @@ transcript hits from Postgres via Reciprocal Rank Fusion.
 import os
 from typing import Any, Dict, List, Optional
 
-from qdrant_client.models import Filter, FieldCondition, MatchValue, Range
+from qdrant_client.models import Filter, FieldCondition, MatchAny, MatchValue, Range
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,16 @@ from core.reranker import get_reranker, rerank as rerank_candidates
 W_VISUAL = 1.0
 W_LEXICAL = 0.8
 W_OBJECT = 0.6
+
+
+def _configured_weight(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
 
 
 def search_segments(
@@ -66,8 +76,11 @@ def search_segments(
         object_label = object_label.lower()
 
     query_vector = embed_query_text(query_text)
+    valid_video_ids = {row[0] for row in db.query(Video.id).all()}
 
     must_conditions = []
+    if valid_video_ids:
+        must_conditions.append(FieldCondition(key="video_id", match=MatchAny(any=list(valid_video_ids))))
     if camera_id:
         must_conditions.append(FieldCondition(key="camera_id", match=MatchValue(value=camera_id)))
     if start_ts is not None or end_ts is not None:
@@ -108,9 +121,8 @@ def search_segments(
             for vid, ts in rows:
                 detections_by_video.setdefault(vid, []).append(ts)
 
-    # Visual hits from Qdrant
+    # Visual hits from Qdrant. The query already excludes videos deleted from Postgres.
     visual_hits: List[Dict[str, Any]] = []
-    valid_video_ids = {row[0] for row in db.query(Video.id).all()}
     for hit in search_result:
         hit_video_id = hit.payload.get("video_id")
         hit_timestamp = hit.payload.get("timestamp")
@@ -197,13 +209,20 @@ def search_segments(
     if object_label:
         fused_results = fuse_modalities(
             [visual_hits, lexical_hits, object_hits],
-            [W_VISUAL, W_LEXICAL, W_OBJECT],
+            [
+                _configured_weight("RRF_VISUAL_WEIGHT", W_VISUAL),
+                _configured_weight("RRF_TRANSCRIPT_WEIGHT", W_LEXICAL),
+                _configured_weight("RRF_OBJECT_WEIGHT", W_OBJECT),
+            ],
         )
     else:
         # Identical to the previous visual+lexical behaviour.
         fused_results = fuse_modalities(
             [visual_hits, lexical_hits],
-            [W_VISUAL, W_LEXICAL],
+            [
+                _configured_weight("RRF_VISUAL_WEIGHT", W_VISUAL),
+                _configured_weight("RRF_TRANSCRIPT_WEIGHT", W_LEXICAL),
+            ],
         )
 
     # Optional LLM/heuristic re-rank against the query. Identity no-op (just

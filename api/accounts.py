@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from api.auth import get_current_user, get_db, hash_password, log_action, require_role, verify_password
+from api.auth import get_current_user, get_db, hash_password, log_action, require_admin, verify_password
 from api.face_rate_limit import allow
-from common.models import EmailVerificationChallenge, FaceProfile, LoginChallenge, User
+from common.models import EmailVerificationChallenge, FaceEnrollmentRequest, FaceEnrollmentSample, FaceProfile, LoginChallenge, User
 from services.account_security import (
     account_block_code,
     approval_required,
@@ -52,6 +52,7 @@ class ChallengeRequest(BaseModel):
 class RoleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: str
+    confirm: bool = False
 
 
 class EmailChangeRequest(BaseModel):
@@ -127,14 +128,121 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
     except EmailDeliveryError as exc:
         db.rollback()
         raise HTTPException(status_code=503, detail={"code": "EMAIL_DELIVERY_FAILED", "message": "The verification email could not be sent."}) from exc
+    from services.account_deletion import mark_tombstones_superseded
+
+    replaced_deleted_account = mark_tombstones_superseded(db, username, email)
     db.commit()
     log_action(db, username, "account_registered", "role=viewer")
+    if replaced_deleted_account:
+        log_action(db, username, "new_account_registered_after_deletion", "role=viewer")
     log_action(db, username, "registration_verification_sent", "")
     return {
         "status": "email_verification_required",
         "challenge_id": challenge.challenge_id,
         "email": mask_email(email),
         "expires_in": _int_env("EMAIL_VERIFICATION_EXPIRY_SECONDS", 600),
+    }
+
+
+def _accepted(value: str) -> bool:
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+@router.post("/auth/register/with-face")
+async def register_with_face(
+    request: Request,
+    full_name: str = Form(...),
+    username: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    accept_terms: str = Form(...),
+    consent: str = Form(...),
+    samples: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+):
+    """Create a viewer account and a pending face review from the signup camera."""
+    _rate(request, "register", 5, 3600)
+    username = normalize_username(username)
+    email = normalize_email(email)
+    validate_new_account(full_name, username, email, password, _accepted(accept_terms))
+    if not _accepted(consent):
+        raise HTTPException(status_code=400, detail={"code": "CONSENT_REQUIRED", "message": "Face capture requires explicit consent."})
+    if db.query(User).filter(User.username == username).first():
+        raise HTTPException(status_code=409, detail={"code": "USERNAME_ALREADY_EXISTS", "message": "That username is already registered"})
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail={"code": "EMAIL_ALREADY_REGISTERED", "message": "That email is already registered"})
+
+    now = datetime.utcnow()
+    user = User(
+        username=username,
+        email=email,
+        full_name=full_name.strip(),
+        hashed_password=hash_password(password),
+        role="viewer",
+        account_status="pending_email_verification",
+        email_verified=False,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+        failed_login_attempts=0,
+    )
+    db.add(user)
+    db.flush()
+    code = generate_code()
+    challenge = EmailVerificationChallenge(
+        challenge_id=new_challenge_id(),
+        user_id=user.id,
+        code_hash=hash_code(code),
+        created_at=now,
+        expires_at=now + timedelta(seconds=_int_env("EMAIL_VERIFICATION_EXPIRY_SECONDS", 600)),
+        attempt_count=0,
+        resend_count=0,
+        last_sent_at=now,
+        used=False,
+    )
+    db.add(challenge)
+    db.flush()
+    from api.face_requests import _notify_admins, stage_pending_enrollment
+    from services.face_enrollment import purge_request_files
+
+    face_row = None
+    try:
+        face_row = await stage_pending_enrollment(db, user, samples)
+        get_email_service().send_registration_verification(
+            to_email=email,
+            full_name=user.full_name,
+            username=username,
+            code=code,
+        )
+    except EmailDeliveryError as exc:
+        if face_row is not None:
+            stored = db.query(FaceEnrollmentSample).filter(FaceEnrollmentSample.request_pk == face_row.id).all()
+            purge_request_files(stored)
+        db.rollback()
+        raise HTTPException(status_code=503, detail={"code": "EMAIL_DELIVERY_FAILED", "message": "The verification email could not be sent."}) from exc
+    except HTTPException:
+        if face_row is not None:
+            stored = db.query(FaceEnrollmentSample).filter(FaceEnrollmentSample.request_pk == face_row.id).all()
+            purge_request_files(stored)
+        raise
+    from services.account_deletion import mark_tombstones_superseded
+
+    replaced_deleted_account = mark_tombstones_superseded(db, username, email)
+    db.commit()
+    log_action(db, username, "account_registered", "role=viewer face_capture=pending")
+    if replaced_deleted_account:
+        log_action(db, username, "new_account_registered_after_deletion", "role=viewer")
+    log_action(db, username, "registration_verification_sent", "")
+    log_action(db, username, "face_enrollment_requested", face_row.request_id)
+    _notify_admins(db, user, face_row)
+    return {
+        "status": "email_verification_required",
+        "challenge_id": challenge.challenge_id,
+        "email": mask_email(email),
+        "expires_in": _int_env("EMAIL_VERIFICATION_EXPIRY_SECONDS", 600),
+        "face_status": "pending_admin_review",
+        "request_id": face_row.request_id,
+        "message": "The administrator is approving your account and face captures.",
     }
 
 
@@ -167,7 +275,12 @@ def verify_email(body: CodeRequest, request: Request, db: Session = Depends(get_
     user.email_verified = True
     user.email_verified_at = now
     user.updated_at = now
-    if approval_required():
+    pending_face = (
+        db.query(FaceEnrollmentRequest)
+        .filter(FaceEnrollmentRequest.user_id == user.id, FaceEnrollmentRequest.status == "pending")
+        .first()
+    )
+    if approval_required() or pending_face is not None:
         user.account_status = "pending_approval"
         status_name = "pending_approval"
     else:
@@ -175,7 +288,11 @@ def verify_email(body: CodeRequest, request: Request, db: Session = Depends(get_
         status_name = "account_created"
     db.commit()
     log_action(db, user.username, "email_verified", status_name)
-    return {"status": status_name}
+    payload = {"status": status_name}
+    if pending_face is not None:
+        payload["face_status"] = "pending_admin_review"
+        payload["message"] = "The administrator is approving your account and face captures."
+    return payload
 
 
 @router.post("/auth/register/resend-verification")
@@ -233,8 +350,11 @@ def verify_login_otp(body: CodeRequest, request: Request, db: Session = Depends(
     from services.account_security import account_block_code, face_step_required, mask_email
 
     user = db.query(User).filter(User.id == row.user_id).first()
-    if user is None or account_block_code(user):
-        raise HTTPException(status_code=403, detail={"code": "ACCOUNT_DISABLED", "message": "This operator account cannot sign in."})
+    blocked = account_block_code(user) if user is not None else "ACCOUNT_DISABLED"
+    if user is None or blocked:
+        from services.account_security import block_message
+
+        raise HTTPException(status_code=403, detail={"code": blocked, "message": block_message(blocked)})
     now = datetime.utcnow()
     row.verified_at = now
     log_action(db, user.username, "login_otp_verified", f"authentication_method={row.authentication_method}")
@@ -267,8 +387,11 @@ def resend_login_otp(body: ChallengeRequest, request: Request, db: Session = Dep
     if row.resend_count >= _int_env("EMAIL_OTP_MAX_RESENDS", 3):
         raise HTTPException(status_code=429, detail={"code": "TOO_MANY_ATTEMPTS", "message": "This sign-in can no longer resend a code."})
     user = db.query(User).filter(User.id == row.user_id).first()
-    if user is None or not user.email or account_block_code(user):
-        raise HTTPException(status_code=400, detail={"code": "INVALID_CODE", "message": "Request a new sign-in if this code is no longer available."})
+    blocked = account_block_code(user) if user is not None else "ACCOUNT_DISABLED"
+    if user is None or not user.email or blocked:
+        from services.account_security import block_message
+
+        raise HTTPException(status_code=403, detail={"code": blocked, "message": block_message(blocked)})
     code = generate_code()
     now = datetime.utcnow()
     row.otp_hash = hash_code(code)
@@ -400,8 +523,12 @@ def _managed_user(db: Session, user_id: int) -> User:
 
 
 @router.get("/auth/admin/operators")
-def list_operators(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+def list_operators(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     profiles = {row.user_id for row in db.query(FaceProfile).filter(FaceProfile.is_active.is_(True)).all()}
+    pending_faces = {
+        row.user_id: row.request_id
+        for row in db.query(FaceEnrollmentRequest).filter(FaceEnrollmentRequest.status == "pending").all()
+    }
     payload = []
     for user in db.query(User).order_by(User.username).all():
         payload.append({
@@ -413,6 +540,7 @@ def list_operators(admin: User = Depends(require_role("admin")), db: Session = D
             "role": user.role,
             "account_status": user.account_status or "active",
             "face_enrolled": user.id in profiles,
+            "face_request_id": pending_faces.get(user.id),
             "created_at": user.created_at.isoformat() if user.created_at else None,
             "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
         })
@@ -420,7 +548,7 @@ def list_operators(admin: User = Depends(require_role("admin")), db: Session = D
 
 
 @router.post("/admin/users/{user_id}/approve")
-def approve_user(user_id: int, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+def approve_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     user = _managed_user(db, user_id)
     if not user.email_verified:
         raise HTTPException(status_code=400, detail={"code": "EMAIL_NOT_VERIFIED", "message": "The operator must verify email first."})
@@ -428,7 +556,7 @@ def approve_user(user_id: int, admin: User = Depends(require_role("admin")), db:
     user.is_active = True
     user.updated_at = datetime.utcnow()
     db.commit()
-    log_action(db, admin.username, "account_approved", user.username)
+    log_action(db, admin.username, "admin_user_approved", user.username)
     if user.email:
         try:
             get_email_service().send_account_approved(to_email=user.email, full_name=user.full_name or user.username, username=user.username)
@@ -437,67 +565,118 @@ def approve_user(user_id: int, admin: User = Depends(require_role("admin")), db:
     return {"status": "active", "username": user.username}
 
 
-def _disable_face(db: Session, user: User, actor: str) -> None:
-    deleted = db.query(FaceProfile).filter(FaceProfile.user_id == user.id).delete()
-    if deleted:
-        log_action(db, actor, "face_removed", user.username)
-
-
 @router.post("/admin/users/{user_id}/disable")
-def disable_user(user_id: int, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+def disable_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from services.admin_ops import protect_last_admin
+
     user = _managed_user(db, user_id)
     if user.id == admin.id:
         raise HTTPException(status_code=400, detail={"code": "INVALID_ACTION", "message": "You cannot disable your own operator account."})
+    protect_last_admin(db, user, disabling=True)
     user.account_status = "disabled"
     user.is_active = False
     user.updated_at = datetime.utcnow()
-    _disable_face(db, user, admin.username)
     db.commit()
-    log_action(db, admin.username, "account_suspended", user.username)
+    log_action(db, admin.username, "admin_user_disabled", user.username)
     return {"status": "disabled", "username": user.username}
 
 
 @router.post("/admin/users/{user_id}/suspend")
-def suspend_user(user_id: int, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+def suspend_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from services.admin_ops import protect_last_admin
+
     user = _managed_user(db, user_id)
     if user.id == admin.id:
         raise HTTPException(status_code=400, detail={"code": "INVALID_ACTION", "message": "You cannot suspend your own operator account."})
+    if (user.account_status or "") == "suspended":
+        raise HTTPException(status_code=409, detail={"code": "ACCOUNT_ALREADY_SUSPENDED", "message": "This operator is already suspended."})
+    protect_last_admin(db, user, disabling=True)
+    from services.account_deletion import revoke_login_challenges
+
+    now = datetime.utcnow()
     user.account_status = "suspended"
-    user.updated_at = datetime.utcnow()
+    user.suspended_at = now
+    user.suspended_by_admin_id = admin.id
+    user.updated_at = now
+    revoke_login_challenges(db, user.id)
     db.commit()
-    log_action(db, admin.username, "account_suspended", user.username)
+    log_action(db, admin.username, "admin_user_suspended", user.username)
+    log_action(db, admin.username, "account_suspended", f"operator:{user.id} role={user.role}")
     if user.email:
         try:
-            get_email_service().send_security_notification(
+            get_email_service().send_account_suspended(
                 to_email=user.email,
                 full_name=user.full_name or user.username,
-                message="This EvidenceGuard operator account has been suspended. Sign-in is blocked until an administrator reactivates it.",
+                username=user.username,
             )
         except EmailDeliveryError:
             pass
-    return {"status": "suspended", "username": user.username}
+    return {
+        "status": "suspended",
+        "username": user.username,
+        "account_status": "suspended",
+        "suspended_at": now.isoformat(),
+        "role": user.role,
+    }
 
 
 @router.post("/admin/users/{user_id}/reactivate")
-def reactivate_user(user_id: int, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+def reactivate_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     user = _managed_user(db, user_id)
     if not user.email_verified:
         raise HTTPException(status_code=400, detail={"code": "EMAIL_NOT_VERIFIED", "message": "The operator must verify email first."})
     user.account_status = "active"
     user.is_active = True
+    user.suspended_at = None
+    user.suspended_by_admin_id = None
     user.updated_at = datetime.utcnow()
     db.commit()
+    log_action(db, admin.username, "admin_user_reactivated", user.username)
     log_action(db, admin.username, "account_reactivated", user.username)
-    return {"status": "active", "username": user.username}
+    return {"status": "active", "username": user.username, "account_status": "active"}
+
+
+class DeleteAccountBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: str
+
+
+@router.delete("/admin/users/{user_id}")
+def delete_user(user_id: int, body: DeleteAccountBody, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from services.account_deletion import BiometricCleanupError, delete_suspended_account
+
+    user = _managed_user(db, user_id)
+    try:
+        result = delete_suspended_account(db, admin, user, body.confirmation)
+    except BiometricCleanupError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "BIOMETRIC_CLEANUP_FAILED", "message": "Face enrollment images could not be deleted. The account was kept."},
+        ) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "DATABASE_DELETE_FAILED", "message": "The operator account could not be deleted."},
+        ) from exc
+    log_action(
+        db,
+        admin.username,
+        "account_permanently_deleted",
+        f"deleted_operator:{result['historical_id']} role={result['role']}",
+    )
+    return {"status": "deleted"}
 
 
 @router.patch("/admin/users/{user_id}/role")
-def change_role(user_id: int, body: RoleUpdate, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
-    if body.role not in {"admin", "investigator", "viewer"}:
-        raise HTTPException(status_code=400, detail={"code": "INVALID_ROLE", "message": "Role must be admin, investigator, or viewer"})
+def change_role(user_id: int, body: RoleUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from services.admin_ops import apply_role_change
+
     user = _managed_user(db, user_id)
-    user.role = body.role
-    user.updated_at = datetime.utcnow()
+    previous = user.role
+    apply_role_change(db, admin, user, body.role, body.confirm)
     db.commit()
-    log_action(db, admin.username, "role_changed", f"{user.username}:{body.role}")
+    log_action(db, admin.username, "admin_role_changed", f"{user.username} {previous} -> {user.role}")
     return {"username": user.username, "role": user.role}

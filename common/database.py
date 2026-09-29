@@ -54,6 +54,8 @@ def ensure_account_columns():
         ("failed_login_attempts", "INTEGER DEFAULT 0"),
         ("locked_until", "TIMESTAMP"),
         ("is_active", "BOOLEAN DEFAULT 1"),
+        ("suspended_at", "TIMESTAMP"),
+        ("suspended_by_admin_id", "INTEGER"),
     ]
     if engine.dialect.name == "postgresql":
         additions = [
@@ -68,6 +70,8 @@ def ensure_account_columns():
             ("failed_login_attempts", "INTEGER DEFAULT 0"),
             ("locked_until", "TIMESTAMP"),
             ("is_active", "BOOLEAN DEFAULT TRUE"),
+            ("suspended_at", "TIMESTAMP"),
+            ("suspended_by_admin_id", "INTEGER"),
         ]
     for name, ddl in additions:
         if name not in present:
@@ -85,6 +89,27 @@ def ensure_account_columns():
             connection.execute(text(statement))
 
 
+def ensure_admin_schema():
+    """Add admin-control columns to databases created before the camera registry."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "face_profiles" not in tables:
+        return
+    present = {column["name"] for column in inspector.get_columns("face_profiles")}
+    statements = []
+    if "enrolled_by_admin_id" not in present:
+        statements.append("ALTER TABLE face_profiles ADD COLUMN enrolled_by_admin_id INTEGER")
+    if "source_request_id" not in present:
+        statements.append("ALTER TABLE face_profiles ADD COLUMN source_request_id VARCHAR")
+    if not statements:
+        return
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+
+
 def get_qdrant_client():
     qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
     if qdrant_url == ":memory:":
@@ -97,6 +122,7 @@ def init_db():
     try:
         Base.metadata.create_all(bind=engine)
         ensure_account_columns()
+        ensure_admin_schema()
     except Exception as e:
         print("Failed to initialize Postgres.")
         print(type(e).__name__)
