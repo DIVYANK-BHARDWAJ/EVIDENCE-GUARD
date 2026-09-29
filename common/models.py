@@ -129,3 +129,66 @@ class CameraTransition(Base):
     target_camera_id = Column(String, index=True)
     avg_transit_seconds = Column(Float)
     transit_probability = Column(Float)
+
+
+class UserScope(Base):
+    """Camera or case grant. Empty grants mean the existing global-role access."""
+
+    __tablename__ = "user_scopes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    scope_type = Column(String, index=True, nullable=False)  # camera | case
+    scope_id = Column(String, index=True, nullable=False)
+
+
+class SavedSearch(Base):
+    __tablename__ = "saved_searches"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    query_text = Column(Text, nullable=False)
+    camera_id = Column(String, nullable=True)
+    object_label = Column(String, nullable=True)
+    start_ts = Column(Float, nullable=True)
+    end_ts = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ClipBookmark(Base):
+    __tablename__ = "clip_bookmarks"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    camera_id = Column(String, nullable=True)
+    start_ts = Column(Float, nullable=False)
+    end_ts = Column(Float, nullable=False)
+    source_ts = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ReviewNote(Base):
+    """Private review note. Not evidence metadata and not an investigative conclusion."""
+
+    __tablename__ = "review_notes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    timestamp = Column(Float, nullable=False)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ComparisonSession(Base):
+    __tablename__ = "comparison_sessions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    left_video_id = Column(String, nullable=False)
+    left_camera_id = Column(String, nullable=True)
+    left_start_ts = Column(Float, nullable=False)
+    left_end_ts = Column(Float, nullable=False)
+    left_source_ts = Column(Float, nullable=False)
+    right_video_id = Column(String, nullable=False)
+    right_camera_id = Column(String, nullable=True)
+    right_start_ts = Column(Float, nullable=False)
+    right_end_ts = Column(Float, nullable=False)
+    right_source_ts = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

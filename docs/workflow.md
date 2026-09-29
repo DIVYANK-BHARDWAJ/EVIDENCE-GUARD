@@ -88,7 +88,7 @@ Preserve source video IDs and timestamps. Write the analyst interpretation outsi
 
 ## Analyst / viewer path
 
-A viewer uses the same search, clip, transcript, and summary endpoints and cannot upload. The practical loop is: search, read camera and time, play the clip, open transcripts, and compare hits across cameras by issuing another filtered query.
+A viewer uses the same search, clip, transcript, and summary endpoints and cannot upload, export, or change evidence. The practical loop is: search, read camera and time, play the clip, open transcripts, bookmark or note a moment for later, and optionally compare exactly two authorized hits side by side. Comparison is a review aid. It does not identify a person.
 
 `GET /events/track` is a prototype that groups nearby visual and lexical hits and reports camera transitions. Treat it as an aid for moving between cameras, and confirm each transition against the underlying clips.
 

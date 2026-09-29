@@ -20,6 +20,8 @@ from api.dependencies import get_qdrant, get_db
 from api.auth import router as auth_router, get_current_user, require_role, log_action, ensure_default_admin, ensure_configured_admin_email
 from api.face_auth import router as face_auth_router
 from api.accounts import router as accounts_router
+from api.review import router as review_router
+from api.access import camera_ids_for_user, filter_hits_by_scope, require_video_readable
 from api.query_parser import parse_query, reciprocal_rank_fusion
 from core.search import search_segments
 from core.summarizer import summarize_video, SummarizerError
@@ -64,6 +66,7 @@ app = FastAPI(title="EvidenceGuard", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(face_auth_router)
 app.include_router(accounts_router)
+app.include_router(review_router)
 
 model_id = "openai/clip-vit-base-patch32"
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -172,11 +175,14 @@ async def upload_video(
 
 @app.get("/videos")
 def list_videos(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("admin", "investigator")),
     db: Session = Depends(get_db),
 ):
-    """Lists uploaded videos and their processing status."""
+    """Lists uploaded videos and their processing status. Viewers cannot browse the library."""
     videos = db.query(Video).order_by(Video.uploaded_at.desc()).limit(100).all()
+    allowed = camera_ids_for_user(db, user)
+    if allowed is not None:
+        videos = [v for v in videos if v.camera_id in allowed]
     return {
         "videos": [
             {
@@ -217,6 +223,7 @@ async def get_video_clip(
     video_id: str,
     start: float = Query(0.0, ge=0.0),
     end: float = Query(10.0, ge=0.0),
+    download: bool = Query(False, description="Attachment download. Forbidden for viewers."),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -225,8 +232,14 @@ async def get_video_clip(
         raise HTTPException(status_code=404, detail="Video not found")
 
     video = db.query(Video).filter(Video.id == video_id).first()
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
+    require_video_readable(db, user, video)
+    if download:
+        raise HTTPException(
+            status_code=403,
+            detail="Downloading, exporting, sharing, and report generation are not allowed for this role"
+            if user.role == "viewer"
+            else "Use in-browser playback. File export is not enabled.",
+        )
 
     raw_files = glob.glob(f"uploads/{video_id}.*")
     if not raw_files:
@@ -240,10 +253,12 @@ async def get_video_clip(
 
     cache_filename = f"{video_id}_{start:.2f}_{duration:.2f}.mp4"
     cache_path = os.path.join(CACHE_DIR, cache_filename)
+    clip_headers = {"Content-Disposition": "inline"}
 
     if os.path.exists(cache_path):
         os.utime(cache_path, None)
-        return FileResponse(cache_path, media_type="video/mp4")
+        log_action(db, user.username, "clip_view", f"video={video_id} start={start} duration={duration} cached=1")
+        return FileResponse(cache_path, media_type="video/mp4", headers=clip_headers)
 
     # Encode to a temp file and only rename into the cache on success, so a
     # failed/interrupted ffmpeg run can never leave a truncated clip that the
@@ -285,7 +300,8 @@ async def get_video_clip(
         raise HTTPException(status_code=500, detail="Failed to cut video segment")
 
     prune_clip_cache()
-    return FileResponse(cache_path, media_type="video/mp4")
+    log_action(db, user.username, "clip_view", f"video={video_id} start={start} duration={duration} cached=0")
+    return FileResponse(cache_path, media_type="video/mp4", headers=clip_headers)
 
 @app.get("/search")
 def search_videos(
@@ -319,6 +335,7 @@ def search_videos(
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Vector search failed: {e}")
 
+    response["results"] = filter_hits_by_scope(db, user, response.get("results") or [])
     f = response["filters"]
     log_action(
         db,
@@ -340,6 +357,8 @@ def summarize_video_endpoint(
     timeline narrative — the summarization half of the search+summarize agent."""
     if not VIDEO_ID_PATTERN.match(video_id):
         raise HTTPException(status_code=400, detail="Invalid video_id")
+    video = db.query(Video).filter(Video.id == video_id).first()
+    require_video_readable(db, user, video)
     try:
         result = summarize_video(video_id, db=db, chunk_seconds=chunk_seconds, backend=backend)
     except ValueError as e:
@@ -364,6 +383,8 @@ def get_video_transcripts(
     """Retrieve speech transcripts for a given video, ordered by start time."""
     if not VIDEO_ID_PATTERN.match(video_id):
         raise HTTPException(status_code=400, detail="Invalid video_id")
+    video = db.query(Video).filter(Video.id == video_id).first()
+    require_video_readable(db, user, video)
     transcripts = (
         db.query(AudioTranscript)
         .filter(AudioTranscript.video_id == video_id)
@@ -420,14 +441,14 @@ def track_events(
     except Exception:
         search_result = []
 
-    visual_hits = [
+    visual_hits = filter_hits_by_scope(db, user, [
         {
             "video_id": hit.payload.get("video_id"),
             "timestamp": hit.payload.get("timestamp"),
             "camera_id": hit.payload.get("camera_id"),
             "path": hit.payload.get("path")
         } for hit in search_result
-    ]
+    ])
     
     lexical_hits = []
     try:

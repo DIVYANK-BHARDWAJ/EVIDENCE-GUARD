@@ -29,7 +29,9 @@ def hash_password(password: str) -> str:
     return f"{salt}${digest.hex()}"
 
 
-def verify_password(password: str, hashed: str) -> bool:
+def verify_password(password: str, hashed: str | None) -> bool:
+    if not hashed or not isinstance(hashed, str):
+        return False
     try:
         salt, expected = hashed.split("$", 1)
     except ValueError:

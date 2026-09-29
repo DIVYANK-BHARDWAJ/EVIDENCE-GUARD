@@ -49,6 +49,20 @@ Create or backfill the vector and its GIN index with `scripts/migrate_tsvector.s
 | `hashed_password` | PBKDF2 hash |
 | `role` | `admin`, `investigator`, or `viewer` |
 
+## `user_scopes`
+
+| Column | Meaning |
+|---|---|
+| `username` | Grantee |
+| `scope_type` | `camera` or `case` |
+| `scope_id` | Camera ID or case ID |
+
+No camera rows means global-role access. Presence of camera rows restricts reads to those IDs.
+
+## `saved_searches`, `clip_bookmarks`, `review_notes`, `comparison_sessions`
+
+Private viewer-review records. Notes and bookmarks do not modify evidence metadata. Comparison sessions store the two clip identities and timestamps only, with no identity label.
+
 ## `face_profiles`
 
 Operator login templates only. This table is not joined to videos, detections, or the Qdrant `video_frames` collection.
@@ -69,7 +83,7 @@ Operator login templates only. This table is not joined to videos, detections, o
 |---|---|
 | `id` | Integer primary key |
 | `username` | Actor |
-| `action` | `login`, `upload`, `search`, user creation, or `summarize` |
+| `action` | `login`, `upload`, `search`, `clip_view`, `comparison_session`, `bookmark`, `saved_search`, `review_note`, user creation, or `summarize` |
 | `detail` | Event detail string |
 | `created_at` | Event time |
 
