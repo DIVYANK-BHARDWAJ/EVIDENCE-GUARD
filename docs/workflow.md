@@ -86,9 +86,15 @@ Request a timeline summary to see activity windows before scrubbing. Local mode 
 
 Preserve source video IDs and timestamps. Write the analyst interpretation outside the model output. The audit log already records that the search happened; it does not record what the analyst concluded.
 
-## Analyst / viewer path
+## Viewer path
 
-A viewer uses the same search, clip, transcript, and summary endpoints and cannot upload. The practical loop is: search, read camera and time, play the clip, open transcripts, and compare hits across cameras by issuing another filtered query.
+A viewer searches, plays, and compares authorized clips, and can save searches, bookmarks, and private notes. A viewer cannot upload, export, generate reports, create observations, or change evidence.
+
+## Analyst path
+
+An analyst has every viewer capability and can also upload video, open the library, record timestamped observations, attach authorized clips to a case timeline, export a watermarked clip from a detection result, and generate a case report. Export asks for a case or incident reference and a reason, shows the watermark, and records the hash and audit trail. The interface hides export, report, and upload from viewers. The API still returns 403 if a viewer calls them. Analysts cannot delete evidence, observations, reports, or audit data, cannot request a re-index, and cannot download raw original footage unless an administrator grants `evidence.export_original`.
+
+Comparison and match signals are review aids. They do not identify a person.
 
 `GET /events/track` is a prototype that groups nearby visual and lexical hits and reports camera transitions. Treat it as an aid for moving between cameras, and confirm each transition against the underlying clips.
 

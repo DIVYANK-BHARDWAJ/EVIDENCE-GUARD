@@ -227,3 +227,167 @@ class CameraTransition(Base):
     target_camera_id = Column(String, index=True)
     avg_transit_seconds = Column(Float)
     transit_probability = Column(Float)
+
+
+class UserScope(Base):
+    """Camera or case grant. Empty grants mean the existing global-role access."""
+
+    __tablename__ = "user_scopes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    scope_type = Column(String, index=True, nullable=False)  # camera | case
+    scope_id = Column(String, index=True, nullable=False)
+
+
+class SavedSearch(Base):
+    __tablename__ = "saved_searches"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    query_text = Column(Text, nullable=False)
+    camera_id = Column(String, nullable=True)
+    object_label = Column(String, nullable=True)
+    start_ts = Column(Float, nullable=True)
+    end_ts = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ClipBookmark(Base):
+    __tablename__ = "clip_bookmarks"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    camera_id = Column(String, nullable=True)
+    start_ts = Column(Float, nullable=False)
+    end_ts = Column(Float, nullable=False)
+    source_ts = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ReviewNote(Base):
+    """Private review note. Not evidence metadata and not an investigative conclusion."""
+
+    __tablename__ = "review_notes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    timestamp = Column(Float, nullable=False)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ComparisonSession(Base):
+    __tablename__ = "comparison_sessions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    left_video_id = Column(String, nullable=False)
+    left_camera_id = Column(String, nullable=True)
+    left_start_ts = Column(Float, nullable=False)
+    left_end_ts = Column(Float, nullable=False)
+    left_source_ts = Column(Float, nullable=False)
+    right_video_id = Column(String, nullable=False)
+    right_camera_id = Column(String, nullable=True)
+    right_start_ts = Column(Float, nullable=False)
+    right_end_ts = Column(Float, nullable=False)
+    right_source_ts = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class UserPermissionGrant(Base):
+    """Explicit permission outside a role. Delete permissions are never stored here."""
+
+    __tablename__ = "user_permission_grants"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    permission = Column(String, index=True, nullable=False)
+
+
+class PersonObservation(Base):
+    """Human observation linked to source evidence. Never an automatic identity."""
+
+    __tablename__ = "person_observations"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    camera_id = Column(String, nullable=True)
+    case_id = Column(String, index=True, nullable=False)
+    start_ts = Column(Float, nullable=False)
+    end_ts = Column(Float, nullable=False)
+    body = Column(Text, nullable=False)
+    status = Column(String, default="unreviewed", nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
+
+class CaseNote(Base):
+    __tablename__ = "case_notes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    case_id = Column(String, index=True, nullable=False)
+    video_id = Column(String, nullable=True)
+    timestamp = Column(Float, nullable=True)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CaseTimelineClip(Base):
+    __tablename__ = "case_timeline_clips"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    case_id = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    camera_id = Column(String, nullable=True)
+    start_ts = Column(Float, nullable=False)
+    end_ts = Column(Float, nullable=False)
+    source_ts = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class EvidenceExport(Base):
+    __tablename__ = "evidence_exports"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    camera_id = Column(String, nullable=True)
+    case_id = Column(String, index=True, nullable=False)
+    reason = Column(Text, nullable=False)
+    start_ts = Column(Float, nullable=False)
+    end_ts = Column(Float, nullable=False)
+    source_ts = Column(Float, nullable=False)
+    status = Column(String, index=True, nullable=False)
+    watermark = Column(Text, nullable=True)
+    content_hash = Column(String, nullable=True)
+    artifact_path = Column(String, nullable=True)
+    download_token = Column(String, nullable=True)
+    token_used = Column(Boolean, default=False, nullable=False)
+    export_original = Column(Boolean, default=False, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CaseReport(Base):
+    __tablename__ = "case_reports"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    case_id = Column(String, index=True, nullable=False)
+    watermark = Column(Text, nullable=False)
+    content_hash = Column(String, nullable=True)
+    artifact_path = Column(String, nullable=True)
+    manifest_json = Column(Text, nullable=False)
+    download_token = Column(String, nullable=True)
+    token_used = Column(Boolean, default=False, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class MetadataRevision(Base):
+    """Append-only metadata correction. The source video row is not overwritten."""
+
+    __tablename__ = "metadata_revisions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    field_name = Column(String, nullable=False)
+    original_value = Column(Text, nullable=True)
+    proposed_value = Column(Text, nullable=False)
+    reason = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

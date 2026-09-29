@@ -48,13 +48,17 @@ def test_login_wrong_password_401(client, db_session):
     assert response.status_code == 401
 
 
-def test_login_unknown_user_401(client):
-    response = client.post("/auth/token", data={"username": "nobody-here", "password": "x"})
+def test_login_user_without_password_hash_401(client, db_session, monkeypatch):
+    user = seed_user(db_session, "no-hash-user")
+    user.hashed_password = None
+    monkeypatch.setattr("services.account_security.find_login_user", lambda db, identifier: user)
+    response = client.post("/auth/token", data={"username": "no-hash-user", "password": "anything"})
     assert response.status_code == 401
 
 
 def test_verify_password_malformed_hash_returns_false():
     assert verify_password("anything", "not-a-salted-hash") is False
+    assert verify_password("password", None) is False
     assert verify_password("password", hash_password("password")) is True
     assert verify_password("other", hash_password("password")) is False
 

@@ -1,6 +1,6 @@
 import pytest
 
-from common.models import AudioTranscript, DetectedObject
+from common.models import AudioTranscript, DetectedObject, Video
 from core.summarizer import (
     AnthropicBackend,
     LocalTemplateBackend,
@@ -108,6 +108,7 @@ VALID_ID = "12345678-1234-1234-1234-123456789abc"
 
 def test_summarize_endpoint_returns_summary(client, auth_headers, db_session):
     db_session.add_all([
+        Video(id=VALID_ID, filename="summary-test.mp4", camera_id="cam-1", status="ready"),
         AudioTranscript(video_id=VALID_ID, start_time=1.0, end_time=3.0, text="unit under test"),
         DetectedObject(video_id=VALID_ID, timestamp=2.0, label="person", confidence=0.9),
     ])

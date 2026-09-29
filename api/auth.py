@@ -29,7 +29,9 @@ def hash_password(password: str) -> str:
     return f"{salt}${digest.hex()}"
 
 
-def verify_password(password: str, hashed: str) -> bool:
+def verify_password(password: str, hashed: str | None) -> bool:
+    if not hashed or not isinstance(hashed, str):
+        return False
     try:
         salt, expected = hashed.split("$", 1)
     except ValueError:
@@ -285,4 +287,14 @@ def list_audit(
 ):
     logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(200).all()
     return logs
+
+
+@router.delete("/audit/{log_id}")
+def delete_audit_forbidden(
+    log_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    log_action(db, user.username, "delete_denied", f"audit_log id={log_id}")
+    raise HTTPException(status_code=403, detail="Audit logs cannot be altered or deleted")
 

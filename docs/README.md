@@ -13,6 +13,7 @@ Guides for the v0.4 evidence-search platform and the planned KSP intelligence la
 | Set secrets and model backends | [Configuration](configuration.md) |
 | Deploy with Docker or on a GPU host | [Deployment](deployment.md) |
 | Review auth, audit, and what the system must not do | [Security](security.md) |
+| See viewer, analyst, investigator, and admin permissions | [Role-based access](role-based-access-plan.md) |
 | Work in the codebase | [Development](development.md) |
 | Run or extend tests | [Testing](testing.md) |
 | See what is shipped and what is planned | [Roadmap](roadmap.md) |
