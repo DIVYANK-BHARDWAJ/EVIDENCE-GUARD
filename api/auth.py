@@ -16,7 +16,7 @@ JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
-ROLES = ("admin", "investigator", "viewer")
+ROLES = ("admin", "investigator", "analyst", "viewer")
 PBKDF2_ITERATIONS = 200_000
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
@@ -249,4 +249,14 @@ def list_audit(
 ):
     logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(200).all()
     return logs
+
+
+@router.delete("/audit/{log_id}")
+def delete_audit_forbidden(
+    log_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    log_action(db, user.username, "delete_denied", f"audit_log id={log_id}")
+    raise HTTPException(status_code=403, detail="Audit logs cannot be altered or deleted")
 

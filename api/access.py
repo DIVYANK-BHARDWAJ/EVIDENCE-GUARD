@@ -27,6 +27,15 @@ def case_ids_for_user(db: Session, user: User) -> set[str] | None:
     return {row.scope_id for row in rows}
 
 
+def case_is_authorized(db: Session, user: User, case_id: str | None) -> bool:
+    allowed = case_ids_for_user(db, user)
+    if allowed is None:
+        return True
+    if not case_id:
+        return False
+    return case_id in allowed
+
+
 def camera_is_authorized(db: Session, user: User, camera_id: str | None) -> bool:
     allowed = camera_ids_for_user(db, user)
     if allowed is None:

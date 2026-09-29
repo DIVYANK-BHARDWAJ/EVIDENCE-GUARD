@@ -172,8 +172,9 @@ Roles:
 
 | Role | Access |
 |---|---|
-| `admin` | Users, upload, search, review, audit-related operations |
-| `investigator` | Upload and search |
+| `admin` | Investigator access, plus users, scopes, audit view, and service health |
+| `investigator` | Analyst access, plus `evidence.reindex` |
+| `analyst` | Viewer access, plus observations, upload, library, watermarked export, and case reports |
 | `viewer` | Search, authorized clip review, comparison, saved context |
 
 Passwords are stored as PBKDF2 hashes. Audit actions recorded today: login, upload, search, clip view, comparison session, bookmark, saved search, review note, user creation, summarize.

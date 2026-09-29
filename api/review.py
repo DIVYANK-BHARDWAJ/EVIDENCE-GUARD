@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from api.access import camera_is_authorized, require_video_readable
-from api.auth import get_current_user, get_db, log_action, require_role
+from api.access import camera_is_authorized, case_is_authorized, require_video_readable
+from api.auth import get_current_user, get_db, log_action
+from api.permissions import require_permission, user_has_permission
 from common.models import (
     ClipBookmark,
     ComparisonSession,
@@ -37,6 +38,7 @@ class ClipRef(BaseModel):
 
 class CompareRequest(BaseModel):
     clips: list[ClipRef]
+    case_id: Optional[str] = None
 
 
 class SavedSearchIn(BaseModel):
@@ -93,7 +95,7 @@ def _load_authorized_video(db: Session, user: User, ref: ClipRef) -> Video:
 @router.post("/compare")
 def compare_clips(
     body: CompareRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.compare")),
     db: Session = Depends(get_db),
 ):
     if len(body.clips) != 2:
@@ -101,6 +103,9 @@ def compare_clips(
     left_ref, right_ref = body.clips
     if left_ref.end_ts <= left_ref.start_ts or right_ref.end_ts <= right_ref.start_ts:
         raise HTTPException(status_code=400, detail="Each clip needs a positive duration")
+
+    if body.case_id and not case_is_authorized(db, user, body.case_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this case")
 
     left_video = _load_authorized_video(db, user, left_ref)
     right_video = _load_authorized_video(db, user, right_ref)
@@ -127,18 +132,29 @@ def compare_clips(
         "comparison_session",
         f"id={session.id} left={left_video.id}@{left_ref.source_ts} right={right_video.id}@{right_ref.source_ts}",
     )
-    return {
+    payload = {
         "session_id": session.id,
         "disclaimer": COMPARISON_DISCLAIMER,
         "identity_inference": False,
+        "confirmed_identity": False,
         "left": _clip_payload(left_ref, left_video),
         "right": _clip_payload(right_ref, right_video),
     }
+    if body.case_id:
+        payload["case_id"] = body.case_id
+    if user_has_permission(db, user, "observation.review"):
+        from services.casework import build_match_signals
+
+        payload["match_signals"] = {
+            "left": build_match_signals(db, user, left_video, left_ref.source_ts, payload["left"]["duration"]),
+            "right": build_match_signals(db, user, right_video, right_ref.source_ts, payload["right"]["duration"]),
+        }
+    return payload
 
 
 @router.get("/saved-searches")
 def list_saved_searches(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.search")),
     db: Session = Depends(get_db),
 ):
     rows = (
@@ -166,7 +182,7 @@ def list_saved_searches(
 @router.post("/saved-searches", status_code=201)
 def save_search(
     body: SavedSearchIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.search")),
     db: Session = Depends(get_db),
 ):
     query_text = body.query_text.strip()
@@ -192,7 +208,7 @@ def save_search(
 @router.delete("/saved-searches/{search_id}", status_code=204)
 def delete_saved_search(
     search_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.search")),
     db: Session = Depends(get_db),
 ):
     row = db.query(SavedSearch).filter(SavedSearch.id == search_id, SavedSearch.username == user.username).first()
@@ -205,7 +221,7 @@ def delete_saved_search(
 
 @router.get("/bookmarks")
 def list_bookmarks(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.bookmark")),
     db: Session = Depends(get_db),
 ):
     rows = (
@@ -233,7 +249,7 @@ def list_bookmarks(
 @router.post("/bookmarks", status_code=201)
 def create_bookmark(
     body: BookmarkIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.bookmark")),
     db: Session = Depends(get_db),
 ):
     if body.end_ts <= body.start_ts:
@@ -258,7 +274,7 @@ def create_bookmark(
 @router.delete("/bookmarks/{bookmark_id}", status_code=204)
 def delete_bookmark(
     bookmark_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.bookmark")),
     db: Session = Depends(get_db),
 ):
     row = db.query(ClipBookmark).filter(ClipBookmark.id == bookmark_id, ClipBookmark.username == user.username).first()
@@ -271,7 +287,7 @@ def delete_bookmark(
 
 @router.get("/notes")
 def list_notes(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db),
 ):
     rows = (
@@ -298,7 +314,7 @@ def list_notes(
 @router.post("/notes", status_code=201)
 def create_note(
     body: NoteIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db),
 ):
     text = body.body.strip()
@@ -328,7 +344,7 @@ def create_note(
 @router.delete("/notes/{note_id}", status_code=204)
 def delete_note(
     note_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db),
 ):
     row = db.query(ReviewNote).filter(ReviewNote.id == note_id, ReviewNote.username == user.username).first()
@@ -350,7 +366,7 @@ def export_forbidden(user: User = Depends(get_current_user)):
 @router.post("/scopes", status_code=201)
 def assign_scope(
     body: ScopeIn,
-    admin: User = Depends(require_role("admin")),
+    admin: User = Depends(require_permission("scope.manage")),
     db: Session = Depends(get_db),
 ):
     if body.scope_type not in ("camera", "case"):

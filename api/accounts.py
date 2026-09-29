@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from api.auth import get_current_user, get_db, hash_password, log_action, require_role, verify_password
+from api.auth import ROLES, get_current_user, get_db, hash_password, log_action, require_role, verify_password
 from api.face_rate_limit import allow
 from common.models import EmailVerificationChallenge, FaceProfile, LoginChallenge, User
 from services.account_security import (
@@ -493,8 +493,11 @@ def reactivate_user(user_id: int, admin: User = Depends(require_role("admin")), 
 
 @router.patch("/admin/users/{user_id}/role")
 def change_role(user_id: int, body: RoleUpdate, admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
-    if body.role not in {"admin", "investigator", "viewer"}:
-        raise HTTPException(status_code=400, detail={"code": "INVALID_ROLE", "message": "Role must be admin, investigator, or viewer"})
+    if body.role not in ROLES:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "INVALID_ROLE", "message": "Role must be admin, investigator, analyst, or viewer"},
+        )
     user = _managed_user(db, user_id)
     user.role = body.role
     user.updated_at = datetime.utcnow()

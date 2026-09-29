@@ -8,7 +8,7 @@ Protected routes require:
 Authorization: Bearer <jwt>
 ```
 
-Roles are `admin`, `investigator`, and `viewer`. Upload and library listing require `admin` or `investigator`. Search, inline clip playback, transcripts, summaries, comparison, saved searches, bookmarks, and private notes require any authenticated role within camera grants. User management, audit listing, and scope grants require `admin`. Viewers cannot download or export clips (`download=true` and `POST /review/export` return 403).
+Roles are `admin`, `investigator`, `analyst`, and `viewer`. `viewer` permissions are a strict subset of `analyst`, and `analyst` is a strict subset of `investigator` and `admin`. Upload and library listing require `evidence.upload` and `evidence.library`, which analysts, investigators, and admins hold. Viewers do not. `evidence.reindex` is investigator and admin only. Search, inline clip playback, transcripts, summaries, comparison, saved searches, bookmarks, and private notes require the matching viewer permission within camera and case grants. Observations, watermarked exports, and reports require analyst permissions. User management, audit listing, and scope grants require `admin`. Viewers cannot call observation, export, or report endpoints. `download=true` and `POST /review/export` stay denied. No role can delete evidence or audit rows.
 
 Video IDs in paths are UUID-shaped. Other IDs never reach the upload directory.
 
@@ -175,6 +175,13 @@ Roles: any authenticated user, scoped to authorized cameras.
 | `GET`/`POST`/`DELETE` | `/review/bookmarks` | Private clip bookmarks | `bookmark` |
 | `GET`/`POST`/`DELETE` | `/review/notes` | Private notes with video ID and timestamp | `review_note` |
 | `POST` | `/review/export` | Always 403 | denied |
+| `POST` | `/review/observations` | Analyst observation linked to a video, camera, and time range | `observation_create` |
+| `PATCH` | `/review/observations/{id}` | Set `unreviewed`, `confirmed_observation`, or `rejected` | `observation_review` |
+| `POST` | `/review/exports` | Watermarked clip export with case reference, reason, hash, and expiry | `export_requested`, `export_approved`, `export_generated`, `export_denied` |
+| `GET` | `/review/exports/{id}/download` | One-time download of an authorized export package | `export_downloaded` or `export_expired` |
+| `POST` | `/review/reports` | Watermarked case report for authorized videos only | `report_generated` |
+| `GET` | `/review/reports/{id}/download` | PDF, or `format=json` / `format=csv` manifest | `report_downloaded` |
+| `POST` | `/review/metadata-revisions` | Append-only metadata proposal. Does not overwrite the video row | `metadata_revision` |
 | `POST` | `/review/scopes` | Admin-only camera/case grant | `scope_grant` |
 
 Private notes do not update `videos` or other evidence tables.
@@ -183,7 +190,7 @@ Private notes do not update `videos` or other evidence tables.
 
 Login issues a JWT. Passwords are checked against PBKDF2 hashes. Successful login is audited.
 
-Administrators create users with a unique username, a password, and a role of `admin`, `investigator`, or `viewer`. User creation is audited.
+Administrators create users with a unique username, a password, and a role of `admin`, `investigator`, `analyst`, or `viewer`. User creation is audited.
 
 Exact login and user-creation paths follow `api/auth.py` in the implementation repository. Protected evidence routes all share the same bearer-token dependency.
 

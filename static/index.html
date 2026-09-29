@@ -823,7 +823,7 @@
         }
 
         /* Clip Viewer Modal */
-        #clipModal, #compareModal {
+        #clipModal, #compareModal, #exportModal {
             position: fixed;
             inset: 0;
             background-color: rgba(0,0,0,0.92);
@@ -1566,6 +1566,7 @@
                                     <label for="newUserRole">Access Privileges</label>
                                     <select id="newUserRole">
                                         <option value="viewer">Viewer (Search only)</option>
+                                        <option value="analyst">Analyst (Review, upload, and export)</option>
                                         <option value="investigator">Investigator (Search & Ingestion)</option>
                                         <option value="admin">System Admin (Full clearance)</option>
                                     </select>
@@ -1688,6 +1689,30 @@
             </div>
         </div>
     </div>
+    <div id="exportModal">
+        <div class="modal-container" style="height:auto; max-height:92vh; width:min(720px, 96vw); padding:20px; overflow:auto;">
+            <h3 id="exportModalTitle">Export authorized clip</h3>
+            <p id="exportPolicy" style="font-size:13px; margin:8px 0 16px;">Exported packages are watermarked and limited to evidence you are authorized to view. AI results are candidate retrieval aids and require human review. This action does not modify the source file.</p>
+            <div class="mono" id="exportScope" style="font-size:12px; margin-bottom:12px; white-space:pre-wrap;"></div>
+            <div class="form-group">
+                <label for="exportCaseId">Case / incident reference</label>
+                <input type="text" id="exportCaseId" class="mono-input" placeholder="KSP-2026-014" oninput="refreshWatermarkPreview()">
+            </div>
+            <div class="form-group" id="exportReasonGroup">
+                <label for="exportReason">Export reason</label>
+                <input type="text" id="exportReason" class="mono-input" placeholder="Why this clip is being exported">
+            </div>
+            <div class="form-group">
+                <label>Watermark preview</label>
+                <div class="mono" id="exportWatermark" style="font-size:12px; padding:8px; border:1px solid var(--border-color);"></div>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:12px;">
+                <button type="button" id="exportConfirm" onclick="confirmExportOrReport()">Confirm</button>
+                <button type="button" class="secondary" onclick="closeExportDialog()">Cancel</button>
+            </div>
+            <p id="exportResult" class="mono" style="font-size:12px; margin-top:12px;"></p>
+        </div>
+    </div>
     <div id="clipModal">
         <div class="modal-container">
             <!-- Video Player pane -->
@@ -1725,7 +1750,8 @@
                         <div class="controls-right">
                             <button class="secondary" onclick="toggleVolume()" id="btnPlayerMuted" style="padding: 6px 12px;">UNMUTE</button>
                             <button class="secondary" onclick="toggleFullscreen()" style="padding: 6px 12px;">FULLSCREEN</button>
-                            <button class="secondary viewer-hide-export hidden" id="btnClipDownload">Download</button>
+                            <button class="secondary analyst-only hidden" id="btnClipDownload" onclick="openExportDialog()">Export clip</button>
+                            <button class="secondary analyst-only hidden" id="btnCaseReport" onclick="openReportDialog()">Case report</button>
                             <button class="secondary" onclick="bookmarkActiveClip()" style="padding: 6px 12px;">Bookmark</button>
                             <button class="secondary" onclick="noteActiveClip()" style="padding: 6px 12px;">Private note</button>
                         </div>
@@ -1768,6 +1794,19 @@
                     
                     <div id="summarizerIdle" class="empty-state" style="padding:20px;">
                         Awaiting summarization request.
+                    </div>
+
+                    <div class="analyst-only hidden" id="observationPanel" style="margin-top:16px; display:flex; flex-direction:column; gap:8px;">
+                        <span style="font-family:'Geist Mono', monospace; font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Observation</span>
+                        <input type="text" id="observationCaseId" class="mono-input" placeholder="Case / incident reference">
+                        <textarea id="observationBody" rows="3" placeholder="Timestamped observation. Not an identity."></textarea>
+                        <select id="observationStatus">
+                            <option value="unreviewed">unreviewed</option>
+                            <option value="confirmed_observation">confirmed_observation</option>
+                            <option value="rejected">rejected</option>
+                        </select>
+                        <button type="button" class="secondary" onclick="submitObservation()">Save observation</button>
+                        <p id="observationResult" class="mono" style="font-size:11px; color:var(--text-muted);"></p>
                     </div>
                 </div>
             </div>
@@ -1951,6 +1990,11 @@
             const faceTab = document.getElementById('navFace');
             faceTab.classList.add('hidden');
 
+            const canCasework = currentRole === 'analyst' || currentRole === 'investigator' || currentRole === 'admin';
+            document.querySelectorAll('.analyst-only').forEach((el) => {
+                el.classList.toggle('hidden', !canCasework);
+            });
+
             // Hide/Show navigation links based on roles
             if (currentRole === 'viewer') {
                 searchTab.classList.remove('hidden');
@@ -1958,8 +2002,9 @@
                 libraryTab.classList.add('hidden');
                 auditTab.classList.add('hidden');
                 usersTab.classList.add('hidden');
-            } else if (currentRole === 'investigator') {
+            } else if (currentRole === 'analyst' || currentRole === 'investigator') {
                 searchTab.classList.remove('hidden');
+                document.getElementById('navReview').classList.remove('hidden');
                 libraryTab.classList.remove('hidden');
                 auditTab.classList.add('hidden');
                 usersTab.classList.add('hidden');
@@ -2978,11 +3023,13 @@
                                     <div class="card-snippet">
                                         Suspect track cluster contains ${evt.hits.length} coordinate hits. Duration: ${(evt.end_time - evt.start_time).toFixed(1)}s.
                                     </div>
+                                    ${detectionActions(hit.video_id, Math.max(0, ts - 5), ts + 5, ts, evt.camera_id)}
                                 </div>
                             </div>
                         `;
                     });
                     grid.innerHTML = gridHtml;
+                    applyRoleGating();
 
                 } else {
                     // Standard Search Mode
@@ -3043,11 +3090,13 @@
                                     <div class="card-snippet">
                                         Segment matches query target. Confidence parameters match requirements.
                                     </div>
+                                    ${detectionActions(hit.video_id, maxZero(ts - 5), ts + 5, ts, cam)}
                                 </div>
                             </div>
                         `;
                     });
                     grid.innerHTML = gridHtml;
+                    applyRoleGating();
                 }
             } catch (err) {
                 loader.style.display = 'none';
@@ -3304,7 +3353,7 @@
         }
 
         async function adminSetRole(userId) {
-            const role = window.prompt('New role: viewer, investigator, or admin');
+            const role = window.prompt('New role: viewer, analyst, investigator, or admin');
             if (!role) return;
             const res = await fetch(`/admin/users/${userId}/role`, {
                 method: 'PATCH',
@@ -3370,6 +3419,140 @@
                 errDiv.innerText = err.message;
                 errDiv.style.display = 'block';
             }
+        }
+
+        function detectionActions(videoId, start, end, source, cameraId) {
+            const jsVideo = String(videoId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const jsCamera = String(cameraId || 'unknown').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            return `<div class="card-actions analyst-only hidden" style="display:flex; gap:8px; margin-top:8px;" onclick="event.stopPropagation()">
+                <button type="button" class="secondary" onclick="exportDetectionHit('${jsVideo}', ${Number(start)}, ${Number(end)}, ${Number(source)}, '${jsCamera}')">Export</button>
+                <button type="button" class="secondary" onclick="openAnalystUpload()">Upload</button>
+            </div>`;
+        }
+
+        function exportDetectionHit(videoId, start, end, source, cameraId) {
+            if (currentRole === 'viewer') return;
+            activeClipMeta = { videoId, start, end, targetTime: source, cameraId };
+            openExportDialog();
+        }
+
+        function openAnalystUpload() {
+            if (currentRole === 'viewer') return;
+            switchTab('library');
+        }
+
+        let exportMode = 'export';
+
+        function closeExportDialog() {
+            document.getElementById('exportModal').style.display = 'none';
+        }
+
+        function refreshWatermarkPreview() {
+            const caseId = (document.getElementById('exportCaseId').value || 'CASE').trim();
+            const videoId = activeClipMeta ? activeClipMeta.videoId : 'VIDEO';
+            const stamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+            const username = document.getElementById('operatorId').innerText || 'analyst';
+            document.getElementById('exportWatermark').textContent =
+                `WATERMARK ${username} | ${stamp} | CASE ${caseId} | VIDEO ${videoId}`;
+        }
+
+        async function openExportDialog() {
+            exportMode = 'export';
+            await openCaseworkDialog('Export authorized clip');
+            document.getElementById('exportReasonGroup').classList.remove('hidden');
+        }
+
+        async function openReportDialog() {
+            exportMode = 'report';
+            await openCaseworkDialog('Generate case report');
+            document.getElementById('exportReasonGroup').classList.add('hidden');
+        }
+
+        async function openCaseworkDialog(title) {
+            if (!activeClipMeta || currentRole === 'viewer') return;
+            document.getElementById('exportModalTitle').textContent = title;
+            document.getElementById('exportResult').textContent = '';
+            document.getElementById('exportModal').style.display = 'flex';
+            let scope = 'Authorization scope: loading';
+            try {
+                const res = await fetch('/review/authorization', { headers: getHeaders() });
+                if (res.ok) {
+                    const data = await res.json();
+                    const cameras = data.cameras === null ? 'all authorized cameras for this role' : (data.cameras || []).join(', ') || 'none';
+                    const cases = data.cases === null ? 'all cases for this role' : (data.cases || []).join(', ') || 'none';
+                    scope = `Source video ID: ${activeClipMeta.videoId}\nTimestamp: ${activeClipMeta.targetTime}\nCamera: ${activeClipMeta.cameraId || '—'}\nAuthorization scope: cameras ${cameras}; cases ${cases}`;
+                }
+            } catch (err) {
+                scope = `Source video ID: ${activeClipMeta.videoId}\nTimestamp: ${activeClipMeta.targetTime}\nCamera: ${activeClipMeta.cameraId || '—'}`;
+            }
+            document.getElementById('exportScope').textContent = scope;
+            refreshWatermarkPreview();
+        }
+
+        async function confirmExportOrReport() {
+            if (!activeClipMeta || currentRole === 'viewer') return;
+            const caseId = document.getElementById('exportCaseId').value.trim();
+            const reason = document.getElementById('exportReason').value.trim();
+            const result = document.getElementById('exportResult');
+            result.textContent = '';
+            const path = exportMode === 'report' ? '/review/reports' : '/review/exports';
+            const payload = exportMode === 'report'
+                ? { case_id: caseId, video_ids: [activeClipMeta.videoId] }
+                : {
+                    video_id: activeClipMeta.videoId,
+                    case_id: caseId,
+                    reason: reason,
+                    start_ts: activeClipMeta.start,
+                    end_ts: activeClipMeta.end,
+                    source_ts: activeClipMeta.targetTime,
+                    export_original: false
+                };
+            const res = await fetch(path, {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                result.textContent = (data.detail && (data.detail.message || data.detail)) || 'Request denied';
+                return;
+            }
+            result.textContent = `Recorded ${data.id}. Watermark: ${data.watermark}. SHA-256: ${data.content_hash}. Download: ${data.download_path}`;
+            if (data.download_path) {
+                const file = await fetch(data.download_path, { headers: getHeaders() });
+                if (file.ok) {
+                    const blob = await file.blob();
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = exportMode === 'report' ? `case-report-${data.id}.pdf` : `evidence-export-${data.id}.zip`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                }
+            }
+        }
+
+        async function submitObservation() {
+            if (!activeClipMeta || currentRole === 'viewer') return;
+            const res = await fetch('/review/observations', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    video_id: activeClipMeta.videoId,
+                    case_id: document.getElementById('observationCaseId').value.trim(),
+                    start_ts: activeClipMeta.start,
+                    end_ts: activeClipMeta.end,
+                    body: document.getElementById('observationBody').value.trim(),
+                    status: document.getElementById('observationStatus').value
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            const target = document.getElementById('observationResult');
+            if (!res.ok) {
+                target.textContent = (data.detail && (data.detail.message || data.detail)) || 'Observation denied';
+                return;
+            }
+            target.textContent = `Observation ${data.id} saved as ${data.status}. Confirmed identity: ${data.confirmed_identity}. Source unchanged.`;
         }
 
         // ------------------ SECURE CLIP PLAYER & CUSTOM CONTROL ------------------
