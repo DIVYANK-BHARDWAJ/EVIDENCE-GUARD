@@ -16,6 +16,48 @@ The web interface hides Library, Audit, Users, and Face ID enrollment from viewe
 
 If a user has one or more `user_scopes` rows of type `camera`, reads are limited to those camera IDs. If they have no camera grants, the historical global-role behavior remains (all indexed cameras). Case grants are stored the same way for later case-scoped evidence.
 
+## Proposed analyst role and hierarchy
+
+Add `analyst` as an evidence-review role between viewer and investigator:
+
+```text
+viewer ⊂ analyst ⊂ investigator ⊂ admin
+```
+
+Every viewer capability is included in analyst; every analyst capability is included in investigator. This hierarchy does not replace server-side permission and camera/site/case-scope checks.
+
+| Permission / feature | Viewer | Analyst | Investigator | Admin |
+|---|:---:|:---:|:---:|:---:|
+| Search authorized footage | Yes | Yes | Yes | Yes |
+| View authorized clips, transcripts, and summaries | Yes | Yes | Yes | Yes |
+| Compare two authorized clips side by side | Yes | Yes | Yes | Yes |
+| Save searches, bookmarks, and private notes | Yes | Yes | Yes | Yes |
+| View result-explanation signals | Yes | Yes | Yes | Yes |
+| Create person observations linked to source clips | No | Yes | Yes | Yes |
+| Confirm or reject person observations | No | Yes | Yes | Yes |
+| Add case notes and build a case timeline | No | Yes | Yes | Yes |
+| Upload new video evidence | No | No | Yes | Yes |
+| Correct video/camera metadata | No | Versioned request only | Yes, versioned | Yes, versioned |
+| Request re-indexing | No | No | Yes | Yes |
+| Generate authorized case reports (PDF, JSON, CSV) | No | Yes | Yes | Yes |
+| Download/export authorized clips | No | Yes | Yes | Yes |
+| Export original raw footage | No | No, unless separately approved | Optional explicit permission | Yes |
+| View own activity history | No | Yes | Yes | Yes |
+| View system-wide audit logs | No | No | No | Yes |
+| Manage users, roles, camera/site/case scopes | No | No | No | Yes |
+| Configure retention, legal holds, models, or secrets | No | No | No | Yes |
+| Delete evidence, records, reports, observations, or audit logs | No | **No** | **No by default** | Policy-controlled only |
+
+### Analyst boundary
+
+An analyst reviews already-ingested evidence, compares authorized clips, creates source-linked observations, builds case timelines, and produces authorized reports or clip exports. Analysts cannot upload, delete, re-index, manage users, alter retention, or overwrite original evidence metadata.
+
+Exports require a case/incident reference and reason, apply a watermark, and are audit logged. Reports must state that AI results are retrieval candidates requiring human review.
+
+### Investigator boundary
+
+An investigator includes every analyst capability and can upload evidence, make approved versioned metadata corrections, and request re-indexing for assigned cases. Investigators cannot delete original evidence, modify audit records, manage users, or alter retention/system settings unless a separate administrative permission is assigned.
+
 ## Role-permission matrix
 
 | Permission | Viewer | Investigator | Admin | Notes |
