@@ -21,7 +21,7 @@ Future crime-intelligence features, if built, have to show source records, snipp
 |---|---|
 | Authentication | Username or email plus password, then a fresh email OTP before the JWT when `EMAIL_OTP_ENABLED` is on. Face ID uses the same OTP step |
 | Passwords | PBKDF2 hashes in `users.hashed_password` |
-| Authorization | `admin`, `investigator`, `viewer`. Public registration cannot choose `admin` or `investigator` |
+| Authorization | `admin`, `investigator`, `analyst`, `viewer`. Public registration stays `viewer` and cannot choose `admin`, `investigator`, or `analyst` |
 | Account state | Unverified, pending approval, suspended, and disabled operators do not receive a login OTP or a JWT |
 | Audit | Login, upload, search, clip view, comparison, bookmark, note, user creation, summarize |
 | Upload limits | Extension allow-list and `MAX_UPLOAD_MB` while streaming |

@@ -17,11 +17,13 @@ from sqlalchemy.orm import Session
 
 from workers.vision_tasks import process_video_task
 from api.dependencies import get_qdrant, get_db
-from api.auth import router as auth_router, get_current_user, require_role, log_action, ensure_default_admin, ensure_configured_admin_email
+from api.auth import router as auth_router, get_current_user, log_action, ensure_default_admin, ensure_configured_admin_email
 from api.face_auth import router as face_auth_router
 from api.accounts import router as accounts_router
 from api.review import router as review_router
-from api.access import camera_ids_for_user, filter_hits_by_scope, require_video_readable
+from api.casework import router as casework_router
+from api.permissions import require_permission
+from api.access import camera_ids_for_user, camera_is_authorized, filter_hits_by_scope, require_video_readable
 from api.query_parser import parse_query, reciprocal_rank_fusion
 from core.search import search_segments
 from core.summarizer import summarize_video, SummarizerError
@@ -67,6 +69,7 @@ app.include_router(auth_router)
 app.include_router(face_auth_router)
 app.include_router(accounts_router)
 app.include_router(review_router)
+app.include_router(casework_router)
 
 model_id = "openai/clip-vit-base-patch32"
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -132,7 +135,7 @@ def get_system_status(db: Session = Depends(get_db), qdrant = Depends(get_qdrant
 async def upload_video(
     file: UploadFile = File(...),
     camera_id: Optional[str] = Form(None),
-    user: User = Depends(require_role("admin", "investigator")),
+    user: User = Depends(require_permission("evidence.upload")),
     db: Session = Depends(get_db),
 ):
     """Uploads a video and triggers the ingestion pipeline."""
@@ -175,7 +178,7 @@ async def upload_video(
 
 @app.get("/videos")
 def list_videos(
-    user: User = Depends(require_role("admin", "investigator")),
+    user: User = Depends(require_permission("evidence.library")),
     db: Session = Depends(get_db),
 ):
     """Lists uploaded videos and their processing status. Viewers cannot browse the library."""
@@ -196,6 +199,16 @@ def list_videos(
             for v in videos
         ]
     }
+
+@app.delete("/videos/{video_id}")
+def delete_video_forbidden(
+    video_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    log_action(db, user.username, "delete_denied", f"video={video_id}")
+    raise HTTPException(status_code=403, detail="Deleting videos or source evidence is not permitted")
+
 
 # Create cache directory
 CACHE_DIR = "uploads/cache"
@@ -224,7 +237,7 @@ async def get_video_clip(
     start: float = Query(0.0, ge=0.0),
     end: float = Query(10.0, ge=0.0),
     download: bool = Query(False, description="Attachment download. Forbidden for viewers."),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db)
 ):
     """Dynamically cuts a video segment using FFmpeg and caches the result."""
@@ -312,11 +325,13 @@ def search_videos(
     object_label: Optional[str] = Query(None, description="Only return matches where this object was detected nearby (e.g. 'person', 'car')"),
     limit: int = Query(5, ge=1, le=50),
     rerank: Optional[str] = Query(None, description="Optional post-fusion re-rank backend: 'local', 'anthropic', or 'none'. Defaults to the RERANK_BACKEND env var (disabled if unset)."),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.search")),
     db: Session = Depends(get_db),
     qdrant = Depends(get_qdrant),
 ):
     """Searches indexed video segments using semantic embeddings with metadata filters."""
+    if camera_id and not camera_is_authorized(db, user, camera_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this camera")
     try:
         response = search_segments(
             q,
@@ -350,7 +365,7 @@ def summarize_video_endpoint(
     video_id: str,
     chunk_seconds: float = Query(30.0, gt=0, le=600, description="Length of each timeline segment in seconds"),
     backend: Optional[str] = Query(None, description="Summarizer backend: 'local' (offline, default) or 'anthropic' (needs ANTHROPIC_API_KEY). Defaults to the SUMMARIZE_BACKEND env var."),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db),
 ):
     """Summarize a video's indexed activity (transcripts + detections) into a
@@ -377,7 +392,7 @@ def summarize_video_endpoint(
 @app.get("/videos/{video_id}/transcripts")
 def get_video_transcripts(
     video_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve speech transcripts for a given video, ordered by start time."""
@@ -406,7 +421,7 @@ def get_video_transcripts(
 def track_events(
     query: str = Query(...),
     start_camera: Optional[str] = Query(None),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("evidence.search")),
     db: Session = Depends(get_db),
     qdrant = Depends(get_qdrant),
 ):

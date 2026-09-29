@@ -47,7 +47,7 @@ Create or backfill the vector and its GIN index with `scripts/migrate_tsvector.s
 | `id` | Integer primary key |
 | `username` | Unique login name |
 | `hashed_password` | PBKDF2 hash |
-| `role` | `admin`, `investigator`, or `viewer` |
+| `role` | `admin`, `investigator`, `analyst`, or `viewer` |
 
 ## `user_scopes`
 
@@ -62,6 +62,12 @@ No camera rows means global-role access. Presence of camera rows restricts reads
 ## `saved_searches`, `clip_bookmarks`, `review_notes`, `comparison_sessions`
 
 Private viewer-review records. Notes and bookmarks do not modify evidence metadata. Comparison sessions store the two clip identities and timestamps only, with no identity label.
+
+## Analyst casework records
+
+`person_observations`, `case_notes`, and `case_timeline_clips` store review work beside the source video. They do not change `videos` or the file under `uploads/`. Observation status is `unreviewed`, `confirmed_observation`, or `rejected`, and none of those values is a confirmed identity.
+
+`evidence_exports` and `case_reports` store the watermark, SHA-256 of the generated package, expiry, and one-time download token. Packages are written under `uploads/exports/` and `uploads/reports/`. `metadata_revisions` appends a proposed camera or filename change and leaves the original column in place. `user_permission_grants` holds explicit grants such as `evidence.export_original`. No role grant includes a delete permission.
 
 ## `face_profiles`
 
