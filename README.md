@@ -6,7 +6,7 @@ EvidenceGuard is an on-premise, AI-assisted evidence platform for recorded CCTV 
 
 | | |
 |---|---|
-| Product family | KSP Crime Intelligence Platform |
+| Product | EvidenceGuard |
 | Documented version | `0.4.0.0` |
 | Team | Binary Titans — Divyank Bhardwaj, Azman Shaikh, Madhuri Jena, Raj Nandini |
 | Context | AWS Innovation Challenge 2026 |
@@ -264,6 +264,16 @@ pytest tests/ -v
 Compose defaults include `JWT_SECRET=dev-secret-change-me` and `ADMIN_USERNAME` / `ADMIN_PASSWORD` of `admin` / `admin`. Override them before any deployment that holds real footage. Fail-closed rejection of those defaults is a v0.5 hardening item, not current behavior.
 
 Full Docker end-to-end verification and production latency benchmarks are still pending. The search-latency target is under 3 seconds on a warm indexed set; that figure is a target, not a measured result.
+
+---
+
+## Facial authentication — demo feature
+
+Operators can sign in with a password or, after an administrator enrolls them, with Face ID. The camera path uses a local FaceNet model (`facenet-pytorch`: MTCNN and InceptionResnetV1). Templates are stored in PostgreSQL `face_profiles`. The same JWT issued by password login is issued after a face match.
+
+Face authentication is used only for authenticating consenting enrolled EvidenceGuard operators. It is not used to identify people in uploaded evidence.
+
+Set `FACE_AUTH_ENABLED=false` to turn the feature off without affecting password login. Enrollment, thresholds, and limits are documented in [docs/face-auth.md](docs/face-auth.md).
 
 ---
 

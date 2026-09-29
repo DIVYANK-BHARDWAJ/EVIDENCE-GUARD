@@ -4,6 +4,9 @@ import pytest
 # 1. Set environment variables before importing app
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["JWT_SECRET"] = "test-secret-at-least-32-characters-long-key"
+os.environ["EMAIL_OTP_ENABLED"] = "false"
+os.environ["FACE_LOGIN_REQUIRED"] = "false"
+os.environ["REQUIRE_ADMIN_ACCOUNT_APPROVAL"] = "false"
 # Keep model loading offline+deterministic — never reach for a HuggingFace download
 # during collection (api.main loads CLIP at import time).
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -61,6 +64,13 @@ from api.auth import get_db as auth_get_db
 # across tests, making the suite order-dependent. Neutralize the seed so each
 # test controls its own users table via db_session.
 api.main.ensure_default_admin = lambda: None
+
+@pytest.fixture(autouse=True)
+def _reset_auth_rate_limits():
+    from api.face_rate_limit import reset_rate_limits
+
+    reset_rate_limits()
+
 
 @pytest.fixture(scope="session", autouse=True)
 def init_db():

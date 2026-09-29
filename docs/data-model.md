@@ -49,6 +49,20 @@ Create or backfill the vector and its GIN index with `scripts/migrate_tsvector.s
 | `hashed_password` | PBKDF2 hash |
 | `role` | `admin`, `investigator`, or `viewer` |
 
+## `face_profiles`
+
+Operator login templates only. This table is not joined to videos, detections, or the Qdrant `video_frames` collection.
+
+| Column | Meaning |
+|---|---|
+| `user_id` | One active template per `users.id` |
+| `embedding` | Float32 bytes for the enrolled samples. Not a photograph |
+| `embedding_dimension` | 512 for FaceNet |
+| `model_name` / `model_version` / `detector_name` | `facenet-pytorch` InceptionResnetV1 `vggface2` and MTCNN |
+| `enrollment_sample_count` | Number of samples packed into `embedding` |
+| `is_active` | Inactive rows are ignored at login |
+| `encrypted` | True when `FACE_EMBEDDING_ENCRYPTION_KEY` sealed the template |
+
 ## `audit_logs`
 
 | Column | Meaning |

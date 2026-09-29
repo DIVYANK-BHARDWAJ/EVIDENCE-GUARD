@@ -20,8 +20,69 @@ if DATABASE_URL.startswith("sqlite"):
     from sqlalchemy.pool import StaticPool
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False}, poolclass=StaticPool)
 else:
-    engine = create_engine(DATABASE_URL)
+    connect_args = {}
+    if "neon.tech" in DATABASE_URL and "sslmode=" not in DATABASE_URL:
+        connect_args["sslmode"] = "require"
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+        connect_args=connect_args,
+    )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def ensure_account_columns():
+    """Add operator-account columns to an existing users table without dropping data."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    present = {column["name"] for column in inspector.get_columns("users")}
+    statements = []
+    additions = [
+        ("email", "VARCHAR"),
+        ("full_name", "VARCHAR"),
+        ("account_status", "VARCHAR DEFAULT 'active'"),
+        ("email_verified", "BOOLEAN DEFAULT 1"),
+        ("email_verified_at", "TIMESTAMP"),
+        ("created_at", "TIMESTAMP"),
+        ("updated_at", "TIMESTAMP"),
+        ("last_login_at", "TIMESTAMP"),
+        ("failed_login_attempts", "INTEGER DEFAULT 0"),
+        ("locked_until", "TIMESTAMP"),
+        ("is_active", "BOOLEAN DEFAULT 1"),
+    ]
+    if engine.dialect.name == "postgresql":
+        additions = [
+            ("email", "VARCHAR"),
+            ("full_name", "VARCHAR"),
+            ("account_status", "VARCHAR DEFAULT 'active'"),
+            ("email_verified", "BOOLEAN DEFAULT TRUE"),
+            ("email_verified_at", "TIMESTAMP"),
+            ("created_at", "TIMESTAMP"),
+            ("updated_at", "TIMESTAMP"),
+            ("last_login_at", "TIMESTAMP"),
+            ("failed_login_attempts", "INTEGER DEFAULT 0"),
+            ("locked_until", "TIMESTAMP"),
+            ("is_active", "BOOLEAN DEFAULT TRUE"),
+        ]
+    for name, ddl in additions:
+        if name not in present:
+            statements.append(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
+    index_statements = []
+    if engine.dialect.name == "postgresql":
+        index_statements = [
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)",
+            "CREATE INDEX IF NOT EXISTS ix_users_account_status ON users (account_status)",
+        ]
+    if not statements and not index_statements:
+        return
+    with engine.begin() as connection:
+        for statement in statements + index_statements:
+            connection.execute(text(statement))
 
 
 def get_qdrant_client():
@@ -35,8 +96,10 @@ def init_db():
     print("Initializing Postgres schema...")
     try:
         Base.metadata.create_all(bind=engine)
+        ensure_account_columns()
     except Exception as e:
-        print(f"Failed to initialize Postgres: {e}")
+        print("Failed to initialize Postgres.")
+        print(type(e).__name__)
         
     client = get_qdrant_client()
     collection_name = "video_frames"

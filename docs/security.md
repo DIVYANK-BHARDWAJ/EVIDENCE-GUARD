@@ -8,7 +8,7 @@ These are requirements, not optional policy text:
 
 - Models surface candidate clips. They do not decide enforcement actions.
 - The system does not score a person for guilt, criminality, or recidivism.
-- The system does not infer identity with facial recognition.
+- Uploaded evidence is not searched with facial recognition. A separate demo can match consenting enrolled operators at login only. Those templates are never applied to CCTV, bodycam, clips, or search.
 - A high fusion score is a retrieval rank, not proof.
 - Hackathon and demo environments use synthetic or non-production footage, not real citizen records.
 - Analysts remain responsible for interpretation.
@@ -19,9 +19,10 @@ Future crime-intelligence features, if built, have to show source records, snipp
 
 | Control | Behavior |
 |---|---|
-| Authentication | JWT on protected routes |
+| Authentication | Username or email plus password, then a fresh email OTP before the JWT when `EMAIL_OTP_ENABLED` is on. Face ID uses the same OTP step |
 | Passwords | PBKDF2 hashes in `users.hashed_password` |
-| Authorization | `admin`, `investigator`, `viewer` as described in [Workflow](workflow.md) |
+| Authorization | `admin`, `investigator`, `viewer`. Public registration cannot choose `admin` or `investigator` |
+| Account state | Unverified, pending approval, suspended, and disabled operators do not receive a login OTP or a JWT |
 | Audit | Login, upload, search, user creation, summarize |
 | Upload limits | Extension allow-list and `MAX_UPLOAD_MB` while streaming |
 | Path safety | Video IDs must be UUID-shaped before any upload path is built |

@@ -1,7 +1,7 @@
-# KSP CrimeIntel: On-Premise AI Crime Intelligence & Multi-Modal Evidence Fusion Platform
+# EvidenceGuard: On-Premise AI Crime Intelligence & Multi-Modal Evidence Fusion Platform
 
 > **Karnataka State Police Hackathon Submission**  
-> **Project Name:** KSP CrimeIntel  
+> **Project Name:** EvidenceGuard  
 > **Tagline:** Unifying Fragmented Crime Records, Multi-Modal Video Evidence, and Graph Link Analytics into an On-Premise Command Center for Karnataka Police.
 
 ---
@@ -15,14 +15,14 @@ Investigative officers and analysts across the **Karnataka State Police (KSP)** 
 2. **Time-Intensive Video Analysis**: Reviewing hundreds of hours of raw CCTV footage across multiple cameras to locate a suspect or vehicle takes days of manual effort.
 3. **Undetected Cross-Jurisdiction Crime**: Repeat offender gangs operating across neighboring police stations (e.g., Koramangala PS, Indiranagar PS, and HSR Layout PS in Bengaluru) frequently go unnoticed because pattern-matching across station boundaries is manual and slow.
 
-### The Solution: KSP CrimeIntel
-**KSP CrimeIntel** is an on-premise, secure, AI-powered Crime Intelligence Command Center designed specifically for law enforcement. It fuses structured crime records (FIRs), multi-modal CCTV video search (visual + audio + object tags), spatial-temporal GIS mapping, and graph link analysis into a unified platform.
+### The Solution: EvidenceGuard
+**EvidenceGuard** is an on-premise, secure, AI-powered Crime Intelligence Command Center designed specifically for law enforcement. It fuses structured crime records (FIRs), multi-modal CCTV video search (visual + audio + object tags), spatial-temporal GIS mapping, and graph link analysis into a unified platform.
 
 ---
 
 ## 2. Complete Capabilities & Feature Breakdown
 
-Below is the full suite of operational capabilities of **KSP CrimeIntel**:
+Below is the full suite of operational capabilities of **EvidenceGuard**:
 
 ```
 +---------------------------------------------------------------------------------------------------+

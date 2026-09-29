@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CTRL_F // Forensic War Room</title>
+    <title>EvidenceGuard</title>
     <!-- Google Fonts for Geist and Geist Mono -->
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&family=Geist+Mono:wght@400;700&display=swap" rel="stylesheet">
     <style>
@@ -743,6 +743,68 @@
             display: none;
         }
 
+        .login-or {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--text-muted);
+            font-family: 'Geist Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.14em;
+        }
+        .login-or::before,
+        .login-or::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: var(--border-color);
+        }
+        .face-auth-btn { width: 100%; height: 38px; }
+        .face-stage {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background: #050806;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+        .face-stage video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        .face-oval {
+            position: absolute;
+            inset: 10% 24%;
+            border: 2px solid var(--accent-primary);
+            border-radius: 50%;
+            box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+        }
+        .face-readout {
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            line-height: 1.7;
+            color: var(--text-muted);
+        }
+        .face-readout .ok { color: var(--accent-primary); }
+        .face-readout .wait { color: var(--accent-warning); }
+        .face-readout .bad { color: var(--accent-error); }
+        .face-prompt {
+            text-align: center;
+            font-family: 'Geist Mono', monospace;
+            letter-spacing: 0.12em;
+            color: var(--accent-warning);
+            font-size: 12px;
+        }
+        #faceCaptureCanvas {
+            position: fixed;
+            left: -10000px;
+            top: 0;
+            pointer-events: none;
+        }
+
         .dev-banner {
             background: rgba(251, 191, 36, 0.05);
             border: 1px solid rgba(251, 191, 36, 0.2);
@@ -1033,23 +1095,112 @@
         <div class="ksp-logo-box">KARNATAKA STATE POLICE</div>
         <div class="login-panel">
             <div class="login-header">
-                <div class="app-title">CTRL<span>_F</span></div>
-                <div style="font-family:'Geist Mono', monospace; font-size:10px; color:var(--text-muted);">EVIDENCE VECTOR SEARCH TERMINAL</div>
+                <div class="app-title">EVIDENCE<span>GUARD</span></div>
+                <div style="font-family:'Geist Mono', monospace; font-size:10px; color:var(--text-muted);">SECURE OPERATOR ACCESS</div>
             </div>
             
             <div class="login-error" id="loginError"></div>
 
             <form id="loginForm" onsubmit="event.preventDefault(); triggerLogin();" style="display:flex; flex-direction:column; gap:16px;">
                 <div class="form-group">
-                    <label for="loginUsername">Operator ID</label>
-                    <input type="text" id="loginUsername" required autocomplete="username" class="mono-input" placeholder="Operator username">
+                    <label for="loginUsername">Username or Email</label>
+                    <input type="text" id="loginUsername" required autocomplete="username" class="mono-input" placeholder="Operator username or email">
                 </div>
                 <div class="form-group">
-                    <label for="loginPassword">Access Credentials</label>
+                    <label for="loginPassword">Password</label>
                     <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Operator password">
                 </div>
-                <button type="submit" style="width:100%; height:38px;">Initialize Session</button>
+                <button type="submit" style="width:100%; height:38px;">AUTHENTICATE</button>
             </form>
+
+            <form id="signupForm" class="hidden" onsubmit="event.preventDefault(); submitRegistration();" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">OPERATOR REGISTRATION</div>
+                <div class="form-group">
+                    <label for="signupName">Full Name</label>
+                    <input type="text" id="signupName" required class="mono-input" autocomplete="name" placeholder="Operator name">
+                </div>
+                <div class="form-group">
+                    <label for="signupUsername">Username</label>
+                    <input type="text" id="signupUsername" required class="mono-input" autocomplete="username" placeholder="3-32 letters, numbers, _ or -">
+                </div>
+                <div class="form-group">
+                    <label for="signupEmail">Email</label>
+                    <input type="email" id="signupEmail" required class="mono-input" autocomplete="email" placeholder="name@unit.example">
+                </div>
+                <div class="form-group">
+                    <label for="signupPassword">Password</label>
+                    <input type="password" id="signupPassword" required autocomplete="new-password" minlength="10" placeholder="At least 10 characters" oninput="updatePasswordStrength()">
+                    <div class="face-readout" id="passwordStrength">STRENGTH ........ —</div>
+                </div>
+                <div class="form-group">
+                    <label for="signupPasswordConfirm">Confirm Password</label>
+                    <input type="password" id="signupPasswordConfirm" required autocomplete="new-password" placeholder="Repeat password">
+                </div>
+                <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px;">
+                    <input type="checkbox" id="signupTerms">
+                    <span>I confirm this account is for authorized EvidenceGuard access.</span>
+                </label>
+                <button type="submit" style="width:100%; height:38px;">CREATE SECURE ACCOUNT</button>
+                <button type="button" class="secondary" onclick="showLoginForm()">RETURN TO LOGIN</button>
+            </form>
+
+            <form id="verifyEmailForm" class="hidden" onsubmit="event.preventDefault(); submitEmailVerification();" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">EMAIL VERIFICATION</div>
+                <div class="face-readout" id="verifyEmailHint">CODE SENT</div>
+                <div class="face-readout" id="verifyEmailTimer">CODE VALID FOR 10:00</div>
+                <div class="form-group">
+                    <label for="verifyEmailCode">Verification Code</label>
+                    <input type="text" id="verifyEmailCode" required class="mono-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6 digit code">
+                </div>
+                <button type="submit" style="width:100%; height:38px;">VERIFY IDENTITY</button>
+                <button type="button" class="secondary" onclick="resendRegistrationCode()">RESEND CODE</button>
+            </form>
+
+            <div id="activationPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;" id="activationTitle">REGISTRATION COMPLETE</div>
+                <div class="face-readout" id="activationBody">EMAIL VERIFIED</div>
+                <button type="button" onclick="showLoginForm()" style="width:100%; height:38px;">CONTINUE TO LOGIN</button>
+            </div>
+
+            <form id="otpForm" class="hidden" onsubmit="event.preventDefault(); submitLoginOtp();" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">PRIMARY IDENTITY VERIFIED</div>
+                <div class="face-readout" id="otpHint">EMAIL CHALLENGE SENT</div>
+                <div class="face-readout" id="otpTimer">CODE VALID FOR 05:00</div>
+                <div class="form-group">
+                    <label for="otpCode">Login Code</label>
+                    <input type="text" id="otpCode" required class="mono-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6 digit code">
+                </div>
+                <button type="submit" style="width:100%; height:38px;">AUTHORIZE SESSION</button>
+                <button type="button" class="secondary" onclick="resendLoginOtp()">RESEND CODE</button>
+            </form>
+
+            <div id="faceLoginBlock" class="hidden">
+                <div class="face-prompt" id="faceStepTitle">FACE ID REQUIRED</div>
+                <div class="face-readout" style="text-align:center;">Email code accepted. Verify the enrolled face to open the session.</div>
+                <div id="faceLoginStage" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                    <div class="face-stage">
+                        <video id="faceLoginVideo" autoplay playsinline muted></video>
+                        <div class="face-oval"></div>
+                    </div>
+                    <div class="face-prompt" id="faceLoginPrompt">CENTER FACE</div>
+                    <div class="face-readout" id="faceLoginReadout">
+                        CAMERA .......... WAITING<br>
+                        FACE ............. —<br>
+                        QUALITY .......... —<br>
+                        LIVENESS ......... DEMO OFF<br>
+                        IDENTITY ......... —
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" id="faceVerifyButton" onclick="verifyFaceLogin()" style="flex:1; height:36px;">VERIFY FACE ID</button>
+                        <button type="button" class="secondary" onclick="showLoginForm()" style="flex:1; height:36px;">START OVER</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="createAccountRow" style="margin-top:14px; text-align:center; font-size:12px;">
+                New operator?<br>
+                <button type="button" class="secondary" style="margin-top:8px; width:100%;" onclick="showSignupForm()">CREATE OPERATOR ACCOUNT</button>
+            </div>
 
             <div class="dev-banner">
                 <strong>CRITICAL PRE-SEED:</strong><br>
@@ -1067,13 +1218,15 @@
         </div>
     </div>
 
+    <canvas id="faceCaptureCanvas"></canvas>
+
     <!-- Active App Interface -->
     <div id="appContainer" class="hidden" style="display:flex; flex-direction:column; flex:1;">
         <!-- Global Header -->
         <header>
             <div class="header-left">
                 <div class="ksp-logo-box">KSP LOGO</div>
-                <div class="app-title">CTRL<span>_F</span> // SEARCH</div>
+                <div class="app-title">EVIDENCE<span>GUARD</span></div>
             </div>
 
             <!-- Health Status Indicators -->
@@ -1119,9 +1272,15 @@
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                         AUDIT LOGS
                     </button>
+                    <button class="nav-item" id="navProfile" onclick="switchTab('profile')">
+                        OPERATOR PROFILE
+                    </button>
                     <button class="nav-item" id="navUsers" onclick="switchTab('users')">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                         OPERATOR ADMIN
+                    </button>
+                    <button class="nav-item hidden" id="navFace" onclick="switchTab('face')">
+                        FACE ID ENROLLMENT
                     </button>
                     
                     <hr>
@@ -1136,7 +1295,7 @@
                 </div>
 
                 <div class="nav-footer-info">
-                    CTRL_F VECTOR TERMINAL<br>
+                    EVIDENCEGUARD<br>
                     v0.4.0.0 // ON-PREMISE
                 </div>
             </nav>
@@ -1322,6 +1481,17 @@
                     </div>
                 </div>
 
+                <div id="viewProfile" class="view-panel hidden">
+                    <h2>Operator Profile</h2>
+                    <div class="face-readout" id="profileReadout">LOADING</div>
+                    <div style="display:flex; gap:8px; margin-top:16px; flex-wrap:wrap;">
+                        <button type="button" class="secondary" onclick="changeOwnPassword()">CHANGE PASSWORD</button>
+                        <button type="button" class="secondary" onclick="changeOwnEmail()">UPDATE EMAIL</button>
+                        <button type="button" class="secondary" onclick="openOwnFaceEnrollment()">ENROLL FACE ID</button>
+                        <button type="button" class="secondary" onclick="removeOwnFace()">REMOVE FACE ID</button>
+                    </div>
+                </div>
+
                 <!-- 4. Operator Terminal Management View -->
                 <div id="viewUsers" class="view-panel hidden">
                     <div class="split-layout">
@@ -1364,15 +1534,64 @@
                                     <thead>
                                         <tr>
                                             <th>Operator ID</th>
+                                            <th>Email</th>
+                                            <th>Status</th>
+                                            <th>Face ID</th>
                                             <th>Clearance Role</th>
+                                            <th>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="usersTableBody" class="mono">
                                         <tr>
-                                            <td colspan="2" class="empty-state" style="border:none;">No user records returned.</td>
+                                            <td colspan="6" class="empty-state" style="border:none;">No user records returned.</td>
                                         </tr>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="viewFace" class="view-panel hidden">
+                    <h2>Face ID Enrollment</h2>
+                    <p style="color:var(--text-muted); font-size:12px; max-width:720px;">
+                        Enroll a consenting EvidenceGuard operator for login. This biometric template is not used on uploaded footage.
+                    </p>
+                    <div class="split-layout" style="margin-top:16px;">
+                        <div class="filter-rail">
+                            <h3>Operator</h3>
+                            <div id="enrollError" class="login-error"></div>
+                            <div class="form-group">
+                                <label for="enrollUser">Existing account</label>
+                                <select id="enrollUser" onchange="showEnrollmentTarget()"></select>
+                            </div>
+                            <div class="face-readout" id="enrollTargetMeta">USER ............ —<br>ROLE ............ —</div>
+                            <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px; margin:12px 0;">
+                                <input type="checkbox" id="enrollConsent">
+                                <span>The user has consented to biometric enrollment for authentication.</span>
+                            </label>
+                            <button type="button" onclick="startEnrollmentCamera()" style="width:100%; height:36px;">START CAMERA</button>
+                            <button type="button" class="secondary" onclick="removeSelectedEnrollment()" style="width:100%; height:36px; margin-top:8px;">REMOVE FACE ID</button>
+                        </div>
+                        <div class="results-area">
+                            <div class="face-stage" style="max-width:520px;">
+                                <video id="enrollVideo" autoplay playsinline muted></video>
+                                <div class="face-oval"></div>
+                            </div>
+                            <div class="face-prompt" id="enrollPrompt" style="margin-top:12px;">CENTER FACE</div>
+                            <div class="face-readout" id="enrollReadout" style="margin-top:8px;">
+                                FACE ............. WAITING<br>
+                                QUALITY .......... —<br>
+                                SAMPLES .......... 0 / 5
+                            </div>
+                            <div style="display:flex; gap:8px; margin-top:12px; max-width:520px;">
+                                <button type="button" id="enrollCaptureButton" onclick="captureEnrollmentSample()" style="flex:1; height:36px;">CAPTURE SAMPLE</button>
+                                <button type="button" class="secondary" onclick="stopOperatorCamera()" style="flex:1; height:36px;">STOP CAMERA</button>
+                            </div>
+                            <div id="enrollDone" class="hidden" style="margin-top:16px; border:1px solid var(--accent-primary); padding:16px; max-width:520px;">
+                                <div style="color:var(--accent-primary); letter-spacing:0.08em;">FACE ID ENROLLED</div>
+                                <div id="enrollDoneUser" class="mono" style="margin:8px 0;"></div>
+                                <div class="face-readout">5 facial samples processed<br>Biometric template created<br>Raw captures discarded</div>
                             </div>
                         </div>
                     </div>
@@ -1469,7 +1688,7 @@
     <!-- Client-Side Javascript Logic -->
     <script>
         // Application State
-        let sessionToken = localStorage.getItem('ctrlf_token') || null;
+        let sessionToken = localStorage.getItem('evidenceguard_token') || null;
         let currentRole = null;
         let activeTab = 'search';
         let isSearchMode = 'search'; // 'search' or 'track'
@@ -1606,6 +1825,7 @@
             if (!sessionToken) {
                 document.getElementById('loginOverlay').classList.remove('hidden');
                 document.getElementById('appContainer').classList.add('hidden');
+                refreshFaceLoginAvailability();
                 return;
             }
 
@@ -1636,6 +1856,8 @@
             const libraryTab = document.getElementById('navLibrary');
             const auditTab = document.getElementById('navAudit');
             const usersTab = document.getElementById('navUsers');
+            const faceTab = document.getElementById('navFace');
+            faceTab.classList.add('hidden');
 
             // Hide/Show navigation links based on roles
             if (currentRole === 'viewer') {
@@ -1653,6 +1875,7 @@
                 libraryTab.classList.remove('hidden');
                 auditTab.classList.remove('hidden');
                 usersTab.classList.remove('hidden');
+                faceTab.classList.remove('hidden');
             }
         }
 
@@ -1660,7 +1883,7 @@
         function switchTab(tabId) {
             // Role gate check
             if (tabId === 'library' && currentRole === 'viewer') return;
-            if ((tabId === 'audit' || tabId === 'users') && currentRole !== 'admin') return;
+            if ((tabId === 'audit' || tabId === 'users' || tabId === 'face') && currentRole !== 'admin') return;
 
             activeTab = tabId;
 
@@ -1695,6 +1918,10 @@
                 loadAuditLogs();
             } else if (tabId === 'users') {
                 loadOperatorsDirectory();
+            } else if (tabId === 'profile') {
+                loadOperatorProfile();
+            } else if (tabId === 'face') {
+                loadEnrollmentDirectory();
             }
         }
 
@@ -1720,16 +1947,23 @@
 
             try {
                 const res = await fetch('/auth/token', { method: 'POST', body });
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
+                    const message = (data.detail && data.detail.message) || (typeof data.detail === 'string' ? data.detail : '');
                     if (res.status === 401) {
-                        throw new Error('Authentication Failed. Check username and password credentials.');
+                        throw new Error(message || 'Authentication Failed. Check username and password credentials.');
                     }
-                    throw new Error(`Service Unavailable (${res.status}). Connection dropped.`);
+                    throw new Error(message || `Service Unavailable (${res.status}). Connection dropped.`);
                 }
-                
-                const data = await res.json();
+                if (data.status === 'otp_required') {
+                    showOtpChallenge(data);
+                    return;
+                }
+                if (!data.access_token) {
+                    throw new Error('Session was not authorized.');
+                }
                 sessionToken = data.access_token;
-                localStorage.setItem('ctrlf_token', sessionToken);
+                localStorage.setItem('evidenceguard_token', sessionToken);
                 
                 // Clear fields
                 document.getElementById('loginUsername').value = '';
@@ -1742,10 +1976,654 @@
             }
         }
 
+        let pendingChallengeId = '';
+        let pendingChallengeKind = '';
+
+        function authPanels() {
+            return ['loginForm', 'signupForm', 'verifyEmailForm', 'activationPanel', 'otpForm', 'faceLoginBlock', 'createAccountRow'];
+        }
+
+        function showAuthPanel(activeId) {
+            authPanels().forEach(id => {
+                const node = document.getElementById(id);
+                if (!node) return;
+                if (id === activeId) node.classList.remove('hidden');
+                else node.classList.add('hidden');
+            });
+            if (activeId === 'loginForm') {
+                document.getElementById('createAccountRow').classList.remove('hidden');
+            }
+            document.getElementById('loginError').style.display = 'none';
+        }
+
+        function showLoginForm() {
+            pendingChallengeId = '';
+            pendingChallengeKind = '';
+            showAuthPanel('loginForm');
+        }
+
+        function showSignupForm() {
+            showAuthPanel('signupForm');
+        }
+
+        function updatePasswordStrength() {
+            const value = document.getElementById('signupPassword').value || '';
+            const label = value.length >= 12 ? 'STRONG' : value.length >= 10 ? 'ACCEPTABLE' : 'TOO SHORT';
+            document.getElementById('passwordStrength').innerText = `STRENGTH ........ ${label}`;
+        }
+
+        let codeTimer = null;
+
+        function startCodeTimer(seconds, elementId) {
+            if (codeTimer) clearInterval(codeTimer);
+            let remaining = Number(seconds) || 0;
+            const node = document.getElementById(elementId);
+            const paint = () => {
+                const mins = String(Math.floor(Math.max(remaining, 0) / 60)).padStart(2, '0');
+                const secs = String(Math.max(remaining, 0) % 60).padStart(2, '0');
+                if (node) node.innerText = `CODE VALID FOR ${mins}:${secs}`;
+            };
+            paint();
+            codeTimer = setInterval(() => {
+                remaining -= 1;
+                paint();
+                if (remaining <= 0) clearInterval(codeTimer);
+            }, 1000);
+        }
+
+        function showOtpChallenge(data) {
+            pendingChallengeId = data.challenge_id;
+            pendingChallengeKind = 'login';
+            document.getElementById('otpHint').innerText = `EMAIL CHALLENGE SENT TO ${data.email || 'YOUR EMAIL'}`;
+            document.getElementById('otpCode').value = '';
+            startCodeTimer(data.expires_in || 300, 'otpTimer');
+            showAuthPanel('otpForm');
+        }
+
+        async function submitRegistration() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            const password = document.getElementById('signupPassword').value;
+            if (password !== document.getElementById('signupPasswordConfirm').value) {
+                errDiv.innerText = 'Password confirmation does not match.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            const payload = {
+                full_name: document.getElementById('signupName').value.trim(),
+                username: document.getElementById('signupUsername').value.trim(),
+                email: document.getElementById('signupEmail').value.trim(),
+                password: password,
+                accept_terms: document.getElementById('signupTerms').checked
+            };
+            const res = await fetch('/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const message = (data.detail && data.detail.message) || 'Registration was rejected.';
+                errDiv.innerText = message;
+                errDiv.style.display = 'block';
+                return;
+            }
+            pendingChallengeId = data.challenge_id;
+            pendingChallengeKind = 'register';
+            document.getElementById('verifyEmailHint').innerText = `CODE SENT TO ${data.email}`;
+            document.getElementById('verifyEmailCode').value = '';
+            startCodeTimer(data.expires_in || 600, 'verifyEmailTimer');
+            showAuthPanel('verifyEmailForm');
+        }
+
+        async function submitEmailVerification() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            const res = await fetch('/auth/register/verify-email', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    challenge_id: pendingChallengeId,
+                    code: document.getElementById('verifyEmailCode').value.trim()
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                errDiv.innerText = (data.detail && data.detail.message) || 'That verification code is not valid.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            if (data.status === 'pending_approval') {
+                document.getElementById('activationTitle').innerText = 'PENDING ADMIN APPROVAL';
+                document.getElementById('activationBody').innerText = 'EMAIL VERIFIED. An EvidenceGuard administrator must authorize access before login.';
+            } else {
+                document.getElementById('activationTitle').innerText = 'OPERATOR ACCOUNT ACTIVE';
+                document.getElementById('activationBody').innerText = 'EMAIL VERIFIED. Continue to login.';
+            }
+            showAuthPanel('activationPanel');
+        }
+
+        async function resendRegistrationCode() {
+            const errDiv = document.getElementById('loginError');
+            const res = await fetch('/auth/register/resend-verification', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challenge_id: pendingChallengeId })
+            });
+            const data = await res.json().catch(() => ({}));
+            errDiv.innerText = res.ok ? `A new code was sent to ${data.email || 'your email'}.` : ((data.detail && data.detail.message) || 'The code could not be resent.');
+            errDiv.style.display = 'block';
+        }
+
+        async function submitLoginOtp() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            const res = await fetch('/auth/otp/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    challenge_id: pendingChallengeId,
+                    code: document.getElementById('otpCode').value.trim()
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'face_required') {
+                await showMandatoryFaceStep(data);
+                return;
+            }
+            if (!res.ok || !data.access_token) {
+                errDiv.innerText = (data.detail && data.detail.message) || 'That login code is not valid.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            sessionToken = data.access_token;
+            localStorage.setItem('evidenceguard_token', sessionToken);
+            document.getElementById('loginUsername').value = '';
+            document.getElementById('loginPassword').value = '';
+            await checkSession();
+        }
+
+        async function resendLoginOtp() {
+            const errDiv = document.getElementById('loginError');
+            const res = await fetch('/auth/otp/resend', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challenge_id: pendingChallengeId })
+            });
+            const data = await res.json().catch(() => ({}));
+            errDiv.innerText = res.ok ? `A new code was sent to ${data.email || 'your email'}.` : ((data.detail && data.detail.message) || 'The code could not be resent.');
+            errDiv.style.display = 'block';
+        }
+
+        async function openOwnFaceEnrollment() {
+            if (currentRole !== 'admin') {
+                window.alert('An administrator enrolls Face ID for an active, email-verified operator from FACE ID ENROLLMENT.');
+                return;
+            }
+            switchTab('face');
+        }
+
+        async function removeOwnFace() {
+            const res = await fetch('/auth/face/me', { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            window.alert(res.ok ? 'Face ID removed.' : ((data.detail && data.detail.message) || 'Face ID was not removed.'));
+            if (res.ok) loadOperatorProfile();
+        }
+
+        async function loadOperatorProfile() {
+            const readout = document.getElementById('profileReadout');
+            const res = await fetch('/auth/profile', { headers: getHeaders() });
+            if (!res.ok) {
+                if (res.status === 401) return triggerLogout();
+                readout.innerText = 'PROFILE UNAVAILABLE';
+                return;
+            }
+            const data = await res.json();
+            readout.innerText = [
+                `FULL NAME ....... ${data.full_name || '—'}`,
+                `USERNAME ........ ${data.username}`,
+                `EMAIL ........... ${data.email || 'NOT SET'}`,
+                `VERIFIED ........ ${data.email_verified ? 'YES' : 'NO'}`,
+                `ROLE ............ ${(data.role || '').toUpperCase()}`,
+                `STATUS .......... ${(data.account_status || '').toUpperCase()}`,
+                `FACE ID ......... ${data.face_enrolled ? 'ENROLLED' : 'NOT ENROLLED'}`,
+                `CREATED ......... ${data.created_at || '—'}`,
+                `LAST LOGIN ...... ${data.last_login_at || '—'}`
+            ].join('\n');
+        }
+
+        async function changeOwnPassword() {
+            const currentPassword = window.prompt('Current password');
+            if (!currentPassword) return;
+            const newPassword = window.prompt('New password (at least 10 characters)');
+            if (!newPassword) return;
+            const res = await fetch('/auth/password/change', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+            });
+            const data = await res.json().catch(() => ({}));
+            window.alert(res.ok ? 'Password updated.' : ((data.detail && data.detail.message) || 'Password was not changed.'));
+        }
+
+        async function changeOwnEmail() {
+            const email = window.prompt('New email address');
+            if (!email) return;
+            const requested = await fetch('/auth/email/change-request', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email })
+            });
+            const data = await requested.json().catch(() => ({}));
+            if (!requested.ok) {
+                window.alert((data.detail && data.detail.message) || 'Email change was not started.');
+                return;
+            }
+            const code = window.prompt(`Enter the code sent to ${data.email}`);
+            if (!code) return;
+            const confirmed = await fetch('/auth/email/change-confirm', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challenge_id: data.challenge_id, code, email })
+            });
+            const confirmedData = await confirmed.json().catch(() => ({}));
+            window.alert(confirmed.ok ? 'Email updated.' : ((confirmedData.detail && confirmedData.detail.message) || 'Email was not changed.'));
+            if (confirmed.ok) loadOperatorProfile();
+        }
+
+        const FACE_PROMPTS = [
+            'LOOK FORWARD',
+            'TURN SLIGHTLY LEFT',
+            'TURN SLIGHTLY RIGHT',
+            'LOOK FORWARD',
+            'FINAL CAPTURE'
+        ];
+        let operatorCameraStream = null;
+        let enrollSamples = [];
+        let faceLivenessEnabled = false;
+
+        function stopOperatorCamera() {
+            if (operatorCameraStream) {
+                operatorCameraStream.getTracks().forEach(track => track.stop());
+                operatorCameraStream = null;
+            }
+            const loginVideo = document.getElementById('faceLoginVideo');
+            const enrollVideo = document.getElementById('enrollVideo');
+            if (loginVideo) loginVideo.srcObject = null;
+            if (enrollVideo) enrollVideo.srcObject = null;
+        }
+        window.addEventListener('beforeunload', stopOperatorCamera);
+
+        async function startOperatorCamera(video) {
+            stopOperatorCamera();
+            if (!window.isSecureContext) {
+                throw new Error('Camera access needs localhost or HTTPS.');
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('This browser cannot open a camera.');
+            }
+            try {
+                operatorCameraStream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+            } catch (err) {
+                if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+                    throw new Error('Camera permission was denied.');
+                }
+                throw new Error('Camera is unavailable.');
+            }
+            video.srcObject = operatorCameraStream;
+            await video.play();
+        }
+
+        function captureVideoFrame(video) {
+            const canvas = document.getElementById('faceCaptureCanvas');
+            const width = video.videoWidth || 640;
+            const height = video.videoHeight || 480;
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(video, 0, 0, width, height);
+            return new Promise((resolve, reject) => {
+                let settled = false;
+                const finish = (blob) => {
+                    if (settled) return;
+                    if (!blob) return;
+                    settled = true;
+                    resolve(blob);
+                };
+                const timer = setTimeout(() => {
+                    try {
+                        const encoded = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+                        const binary = atob(encoded);
+                        const bytes = new Uint8Array(binary.length);
+                        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                        finish(new Blob([bytes], { type: 'image/jpeg' }));
+                    } catch (err) {
+                        if (!settled) reject(new Error('Could not capture a frame.'));
+                    }
+                }, 800);
+                canvas.toBlob((blob) => {
+                    clearTimeout(timer);
+                    if (blob) finish(blob);
+                }, 'image/jpeg', 0.85);
+            });
+        }
+
+        function setFaceReadout(id, lines) {
+            document.getElementById(id).innerHTML = lines.join('<br>');
+        }
+
+        async function refreshFaceLoginAvailability() {
+            try {
+                const res = await fetch('/auth/face/capabilities');
+                if (!res.ok) return;
+                const data = await res.json();
+                faceLivenessEnabled = !!data.liveness_enabled;
+            } catch (err) {
+                faceLivenessEnabled = false;
+            }
+        }
+
+        let faceEnrolledForLogin = false;
+
+        async function showMandatoryFaceStep(data) {
+            pendingChallengeKind = 'face';
+            faceEnrolledForLogin = !!data.face_enrolled;
+            showAuthPanel('faceLoginBlock');
+            document.getElementById('faceLoginStage').classList.remove('hidden');
+            const title = document.getElementById('faceStepTitle');
+            const button = document.getElementById('faceVerifyButton');
+            if (faceEnrolledForLogin) {
+                title.innerText = 'FACE ID REQUIRED';
+                button.innerText = 'VERIFY FACE ID';
+            } else {
+                title.innerText = 'ENROLL FACE ID';
+                button.innerText = 'ENROLL AND VERIFY FACE ID';
+            }
+            await openFaceLogin();
+        }
+
+        async function openFaceLogin() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            document.getElementById('loginForm').classList.add('hidden');
+            const loginOr = document.getElementById('loginOr');
+            const faceButton = document.getElementById('faceLoginButton');
+            if (loginOr) loginOr.classList.add('hidden');
+            if (faceButton) faceButton.classList.add('hidden');
+            document.getElementById('faceLoginStage').classList.remove('hidden');
+            setFaceReadout('faceLoginReadout', [
+                '<span class="wait">CAMERA .......... INITIALIZING</span>',
+                'FACE ............. WAITING',
+                'QUALITY .......... —',
+                faceLivenessEnabled ? '<span class="wait">LIVENESS ......... CHECKING</span>' : 'LIVENESS ......... DEMO OFF',
+                'IDENTITY ......... —'
+            ]);
+            document.getElementById('faceLoginPrompt').innerText = 'CENTER FACE';
+            try {
+                await startOperatorCamera(document.getElementById('faceLoginVideo'));
+                setFaceReadout('faceLoginReadout', [
+                    '<span class="ok">CAMERA .......... ACTIVE</span>',
+                    '<span class="wait">FACE ............. POSITION IN FRAME</span>',
+                    'QUALITY .......... —',
+                    faceLivenessEnabled ? '<span class="wait">LIVENESS ......... CHECKING</span>' : 'LIVENESS ......... DEMO OFF',
+                    'IDENTITY ......... —'
+                ]);
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+                closeFaceLogin();
+            }
+        }
+
+        function closeFaceLogin() {
+            stopOperatorCamera();
+            document.getElementById('faceLoginStage').classList.add('hidden');
+            showLoginForm();
+        }
+
+        async function verifyFaceLogin() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            const video = document.getElementById('faceLoginVideo');
+            if (!operatorCameraStream) {
+                errDiv.innerText = 'Camera is not active.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            setFaceReadout('faceLoginReadout', [
+                '<span class="ok">CAMERA .......... ACTIVE</span>',
+                '<span class="ok">FACE ............. DETECTED</span>',
+                '<span class="wait">QUALITY .......... CHECKING</span>',
+                faceLivenessEnabled ? '<span class="wait">LIVENESS ......... CHECKING</span>' : 'LIVENESS ......... DEMO OFF',
+                '<span class="wait">IDENTITY ......... VERIFYING</span>'
+            ]);
+            document.getElementById('faceLoginPrompt').innerText = 'VERIFYING IDENTITY';
+            const verifyButton = document.getElementById('faceVerifyButton');
+            verifyButton.disabled = true;
+            try {
+                if (pendingChallengeKind === 'face' && !faceEnrolledForLogin) {
+                    const samples = [];
+                    for (let index = 0; index < 5; index += 1) {
+                        document.getElementById('faceLoginPrompt').innerText = `ENROLL SAMPLE ${index + 1} OF 5`;
+                        samples.push(await captureVideoFrame(video));
+                        await new Promise(resolve => setTimeout(resolve, 350));
+                    }
+                    const enrollBody = new FormData();
+                    enrollBody.append('login_challenge_id', pendingChallengeId);
+                    samples.forEach(blob => enrollBody.append('samples', blob, 'sample.jpg'));
+                    const enrolled = await fetch('/auth/face/enroll-login', { method: 'POST', body: enrollBody });
+                    const enrolledData = await enrolled.json().catch(() => ({}));
+                    if (!enrolled.ok) {
+                        throw new Error((enrolledData.detail && enrolledData.detail.message) || 'Face ID enrollment was rejected.');
+                    }
+                    faceEnrolledForLogin = true;
+                }
+                const blob = await captureVideoFrame(video);
+                const body = new FormData();
+                body.append('frame', blob, 'frame.jpg');
+                if (pendingChallengeKind === 'face' && pendingChallengeId) {
+                    body.append('login_challenge_id', pendingChallengeId);
+                }
+                const res = await fetch('/auth/face/login', { method: 'POST', body });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const code = data.detail && data.detail.code;
+                    const message = (data.detail && data.detail.message) || 'We couldn\'t verify your identity.';
+                    setFaceReadout('faceLoginReadout', [
+                        '<span class="ok">CAMERA .......... ACTIVE</span>',
+                        `<span class="bad">FACE ............. ${code === 'NO_FACE_DETECTED' ? 'NOT FOUND' : code === 'MULTIPLE_FACES_DETECTED' ? 'MULTIPLE' : 'CHECK FRAME'}</span>`,
+                        '<span class="bad">QUALITY .......... RETAKE</span>',
+                        faceLivenessEnabled ? 'LIVENESS ......... CHECKING' : 'LIVENESS ......... DEMO OFF',
+                        '<span class="bad">IDENTITY ......... NOT VERIFIED</span>'
+                    ]);
+                    document.getElementById('faceLoginPrompt').innerText = code === 'FACE_NOT_ENROLLED' ? 'FACE ID NOT ENROLLED' : 'IDENTITY NOT VERIFIED';
+                    throw new Error(message);
+                }
+                setFaceReadout('faceLoginReadout', [
+                    '<span class="ok">CAMERA .......... ACTIVE</span>',
+                    '<span class="ok">FACE ............. DETECTED</span>',
+                    '<span class="ok">QUALITY .......... GOOD</span>',
+                    faceLivenessEnabled ? '<span class="ok">LIVENESS ......... PASSED</span>' : 'LIVENESS ......... DEMO OFF',
+                    '<span class="ok">IDENTITY ......... VERIFIED</span>'
+                ]);
+                if (data.status === 'otp_required') {
+                    stopOperatorCamera();
+                    showOtpChallenge(data);
+                    return;
+                }
+                if (!data.access_token) {
+                    throw new Error('Session was not authorized.');
+                }
+                document.getElementById('faceLoginPrompt').innerText = `WELCOME, ${data.username}`;
+                sessionToken = data.access_token;
+                localStorage.setItem('evidenceguard_token', sessionToken);
+                stopOperatorCamera();
+                await checkSession();
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+                if (document.getElementById('faceLoginPrompt').innerText === 'VERIFYING IDENTITY') {
+                    document.getElementById('faceLoginPrompt').innerText = 'IDENTITY NOT VERIFIED';
+                }
+            } finally {
+                verifyButton.disabled = false;
+            }
+        }
+
+        async function loadEnrollmentDirectory(preserveDone) {
+            const select = document.getElementById('enrollUser');
+            const errDiv = document.getElementById('enrollError');
+            errDiv.style.display = 'none';
+            const selected = select.value;
+            const res = await fetch('/auth/face/enrollments', { headers: getHeaders() });
+            if (!res.ok) {
+                errDiv.innerText = 'Face enrollment is unavailable.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            const rows = await res.json();
+            select.innerHTML = '';
+            rows.forEach(row => {
+                const option = document.createElement('option');
+                option.value = row.user_id;
+                option.textContent = `${row.username} · ${row.role}${row.enrolled ? ' · enrolled' : ''}`;
+                option.dataset.username = row.username;
+                option.dataset.role = row.role;
+                option.dataset.enrolled = row.enrolled ? '1' : '0';
+                select.appendChild(option);
+            });
+            if (selected) select.value = selected;
+            if (!preserveDone) showEnrollmentTarget();
+        }
+
+        function showEnrollmentTarget() {
+            const select = document.getElementById('enrollUser');
+            const option = select.options[select.selectedIndex];
+            const username = option ? option.dataset.username : '—';
+            const role = option ? option.dataset.role : '—';
+            document.getElementById('enrollTargetMeta').innerHTML =
+                `USER ............ ${username}<br>ROLE ............ ${(role || '—').toUpperCase()}`;
+            enrollSamples = [];
+            document.getElementById('enrollDone').classList.add('hidden');
+            document.getElementById('enrollPrompt').innerText = FACE_PROMPTS[0];
+            setFaceReadout('enrollReadout', [
+                'FACE ............. WAITING',
+                'QUALITY .......... —',
+                'SAMPLES .......... 0 / 5'
+            ]);
+        }
+
+        async function startEnrollmentCamera() {
+            const errDiv = document.getElementById('enrollError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('enrollConsent').checked) {
+                errDiv.innerText = 'Confirm consent before opening the camera.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            try {
+                await startOperatorCamera(document.getElementById('enrollVideo'));
+                document.getElementById('enrollPrompt').innerText = FACE_PROMPTS[enrollSamples.length] || 'FINAL CAPTURE';
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        async function captureEnrollmentSample() {
+            const errDiv = document.getElementById('enrollError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('enrollConsent').checked) {
+                errDiv.innerText = 'Confirm consent before capturing.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            if (enrollSamples.length >= 5) return;
+            const video = document.getElementById('enrollVideo');
+            if (!operatorCameraStream || !video.videoWidth) {
+                errDiv.innerText = 'Start the camera and center one face first.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            const blob = await captureVideoFrame(video);
+            enrollSamples.push(blob);
+            const next = enrollSamples.length;
+            setFaceReadout('enrollReadout', [
+                '<span class="ok">FACE ............. DETECTED</span>',
+                '<span class="wait">QUALITY .......... PENDING SERVER CHECK</span>',
+                `SAMPLES .......... ${next} / 5`
+            ]);
+            if (next < 5) {
+                document.getElementById('enrollPrompt').innerText = FACE_PROMPTS[next];
+                return;
+            }
+            await submitEnrollment();
+        }
+
+        async function submitEnrollment() {
+            const errDiv = document.getElementById('enrollError');
+            const select = document.getElementById('enrollUser');
+            const option = select.options[select.selectedIndex];
+            const body = new FormData();
+            body.append('user_id', select.value);
+            body.append('consent', 'true');
+            enrollSamples.forEach((blob, index) => body.append('samples', blob, `sample-${index}.jpg`));
+            document.getElementById('enrollPrompt').innerText = 'SAVING TEMPLATE';
+            setFaceReadout('enrollReadout', [
+                '<span class="wait">FACE ............. CAPTURED</span>',
+                '<span class="wait">QUALITY .......... CHECKING</span>',
+                'SAMPLES .......... SAVING'
+            ]);
+            const res = await fetch('/auth/face/enroll', { method: 'POST', headers: getHeaders(true), body });
+            const data = await res.json().catch(() => ({}));
+            enrollSamples = [];
+            if (!res.ok) {
+                const message = (data.detail && data.detail.message) || 'Enrollment failed. Capture five clear samples of one face.';
+                errDiv.innerText = message;
+                errDiv.style.display = 'block';
+                document.getElementById('enrollPrompt').innerText = FACE_PROMPTS[0];
+                setFaceReadout('enrollReadout', [
+                    '<span class="bad">FACE ............. RETAKE</span>',
+                    '<span class="bad">QUALITY .......... REJECTED</span>',
+                    'SAMPLES .......... 0 / 5'
+                ]);
+                return;
+            }
+            stopOperatorCamera();
+            document.getElementById('enrollDoneUser').innerText = data.username || option.dataset.username;
+            document.getElementById('enrollDone').classList.remove('hidden');
+            document.getElementById('enrollPrompt').innerText = 'FACE ID ENROLLED';
+            setFaceReadout('enrollReadout', [
+                '<span class="ok">FACE ............. ENROLLED</span>',
+                '<span class="ok">QUALITY .......... ACCEPTED</span>',
+                'SAMPLES .......... 5 / 5'
+            ]);
+            loadEnrollmentDirectory(true);
+        }
+
+        async function removeSelectedEnrollment() {
+            const select = document.getElementById('enrollUser');
+            const errDiv = document.getElementById('enrollError');
+            errDiv.style.display = 'none';
+            const res = await fetch(`/auth/face/${select.value}`, { method: 'DELETE', headers: getHeaders() });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                errDiv.innerText = (data.detail && data.detail.message) || 'Could not remove Face ID.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            document.getElementById('enrollDone').classList.add('hidden');
+            loadEnrollmentDirectory();
+        }
+
         function triggerLogout() {
             sessionToken = null;
             currentRole = null;
-            localStorage.removeItem('ctrlf_token');
+            localStorage.removeItem('evidenceguard_token');
+            stopOperatorCamera();
+            closeFaceLogin();
 
             if (systemStatusInterval) clearInterval(systemStatusInterval);
             if (videoPollingInterval) clearInterval(videoPollingInterval);
@@ -1761,6 +2639,7 @@
             `;
             
             fetchSystemStatus();
+            refreshFaceLoginAvailability();
         }
 
         // ------------------ BIDIRECTIONAL SEARCH SYNC & HIGHLIGHT ------------------
@@ -2258,7 +3137,7 @@
             loader.style.display = 'block';
 
             try {
-                const res = await fetch('/auth/users', { headers: getHeaders() });
+                const res = await fetch('/auth/admin/operators', { headers: getHeaders() });
                 if (!res.ok) {
                     if (res.status === 401) return triggerLogout();
                     throw new Error();
@@ -2269,16 +3148,27 @@
 
                 const tbody = document.getElementById('usersTableBody');
                 if (!data || data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="2" class="empty-state" style="border:none;">No users registered.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="border:none;">No users registered.</td></tr>`;
                     return;
                 }
 
                 let html = '';
                 data.forEach(u => {
+                    const id = u.user_id;
                     html += `
                         <tr>
-                            <td>${escapeHtml(u.username)}</td>
+                            <td>${escapeHtml(u.username)}<br><span style="color:var(--text-muted);">${escapeHtml(u.full_name || '')}</span></td>
+                            <td>${escapeHtml(u.email || '—')}</td>
+                            <td>${escapeHtml(u.account_status || 'active')}</td>
+                            <td>${u.face_enrolled ? 'ENROLLED' : 'NOT ENROLLED'}</td>
                             <td><span class="badge success">${escapeHtml(u.role)}</span></td>
+                            <td>
+                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'approve')">APPROVE</button>
+                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'suspend')">SUSPEND</button>
+                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'reactivate')">REACTIVATE</button>
+                                <button type="button" class="secondary" onclick="adminSetRole(${id})">ROLE</button>
+                                <button type="button" class="secondary" onclick="adminRemoveFace(${id})">REMOVE FACE</button>
+                            </td>
                         </tr>
                     `;
                 });
@@ -2287,6 +3177,45 @@
                 loader.style.display = 'none';
                 console.error(err);
             }
+        }
+
+        async function adminAccountAction(userId, action) {
+            const res = await fetch(`/admin/users/${userId}/${action}`, {
+                method: 'POST',
+                headers: getHeaders()
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'That account action was rejected.');
+                return;
+            }
+            loadOperatorsDirectory();
+        }
+
+        async function adminRemoveFace(userId) {
+            const res = await fetch(`/auth/face/${userId}`, { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'Face ID was not removed.');
+                return;
+            }
+            loadOperatorsDirectory();
+        }
+
+        async function adminSetRole(userId) {
+            const role = window.prompt('New role: viewer, investigator, or admin');
+            if (!role) return;
+            const res = await fetch(`/admin/users/${userId}/role`, {
+                method: 'PATCH',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ role: role.trim() })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'Role was not changed.');
+                return;
+            }
+            loadOperatorsDirectory();
         }
 
         async function registerOperator() {

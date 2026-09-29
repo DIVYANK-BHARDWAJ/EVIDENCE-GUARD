@@ -1,4 +1,4 @@
-# Design System — Forensic War Room (Video Search MVP)
+# Design System — EvidenceGuard
 
 ## Product Context
 - **What this is:** A natural-language video retrieval system for recorded CCTV and bodycam footage.

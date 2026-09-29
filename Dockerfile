@@ -5,9 +5,12 @@ WORKDIR /app
 # Install system dependencies (ffmpeg is needed for video chunking)
 RUN apt-get update && apt-get install -y ffmpeg libsm6 libxext6 && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies
+# Install python dependencies. facenet-pytorch is installed without its
+# dependency list so a rebuild cannot upgrade the pinned torch stack.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN grep -v -E '^facenet-pytorch' requirements.txt > /tmp/requirements-base.txt \
+    && pip install --no-cache-dir -r /tmp/requirements-base.txt \
+    && pip install --no-cache-dir --no-deps "facenet-pytorch==2.6.0"
 
 # Copy application code
 COPY . .

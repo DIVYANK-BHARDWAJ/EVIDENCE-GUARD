@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 
 from workers.vision_tasks import process_video_task
 from api.dependencies import get_qdrant, get_db
-from api.auth import router as auth_router, get_current_user, require_role, log_action, ensure_default_admin
+from api.auth import router as auth_router, get_current_user, require_role, log_action, ensure_default_admin, ensure_configured_admin_email
+from api.face_auth import router as face_auth_router
+from api.accounts import router as accounts_router
 from api.query_parser import parse_query, reciprocal_rank_fusion
 from core.search import search_segments
 from core.summarizer import summarize_video, SummarizerError
@@ -33,15 +35,35 @@ UPLOAD_CHUNK_SIZE = 1024 * 1024
 # path segment (e.g. "../../etc/passwd" reaching the clip glob/ffmpeg input).
 VIDEO_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 
+def _warm_face_models() -> None:
+    """Load FaceNet in the background so the first enrollment is not a silent wait."""
+    if os.getenv("HF_HUB_OFFLINE") == "1" or os.getenv("TRANSFORMERS_OFFLINE") == "1":
+        return
+    try:
+        from core.face_auth import face_auth_enabled, get_face_service
+
+        if not face_auth_enabled():
+            return
+        get_face_service().load_models()
+        print("Face authentication models ready.")
+    except Exception as exc:
+        print(f"Face authentication models not ready: {exc}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Initializing Qdrant collections and Postgres schemas...")
     init_db()
     ensure_default_admin()
+    ensure_configured_admin_email()
+    import threading
+    threading.Thread(target=_warm_face_models, daemon=True).start()
     yield
 
-app = FastAPI(title="KSP Crime Intelligence API", lifespan=lifespan)
+app = FastAPI(title="EvidenceGuard", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(face_auth_router)
+app.include_router(accounts_router)
 
 model_id = "openai/clip-vit-base-patch32"
 device = "cuda" if torch.cuda.is_available() else "cpu"

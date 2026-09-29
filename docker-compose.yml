@@ -1,7 +1,7 @@
 services:
   api:
     build: .
-    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh /app/scripts/api-entrypoint.sh
     ports:
       - "8000:8000"
     volumes:
@@ -10,11 +10,37 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - QDRANT_URL=http://qdrant:6333
-      - DATABASE_URL=postgresql://user:password@postgres:5432/ctrlf_db
+      - DATABASE_URL=${DATABASE_URL:-postgresql://user:password@postgres:5432/ctrlf_db}
       - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-1024}
+      - FACE_AUTH_ENABLED=${FACE_AUTH_ENABLED:-true}
+      - FACE_MATCH_THRESHOLD=${FACE_MATCH_THRESHOLD:-0.65}
+      - FACE_MATCH_MARGIN=${FACE_MATCH_MARGIN:-0.08}
+      - FACE_MAX_IMAGE_MB=${FACE_MAX_IMAGE_MB:-5}
+      - FACE_LIVENESS_ENABLED=${FACE_LIVENESS_ENABLED:-false}
+      - FACE_EMBEDDING_ENCRYPTION_KEY=${FACE_EMBEDDING_ENCRYPTION_KEY:-}
+      - EMAIL_OTP_ENABLED=${EMAIL_OTP_ENABLED:-true}
+      - FACE_LOGIN_REQUIRED=${FACE_LOGIN_REQUIRED:-true}
+      - BREVO_API_KEY=${BREVO_API_KEY:-}
+      - BREVO_SMTP_KEY=${BREVO_SMTP_KEY:-}
+      - BREVO_SMTP_LOGIN=${BREVO_SMTP_LOGIN:-}
+      - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-}
+      - BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-EvidenceGuard}
+      - EMAIL_OTP_LENGTH=${EMAIL_OTP_LENGTH:-6}
+      - EMAIL_OTP_EXPIRY_SECONDS=${EMAIL_OTP_EXPIRY_SECONDS:-300}
+      - EMAIL_OTP_MAX_ATTEMPTS=${EMAIL_OTP_MAX_ATTEMPTS:-5}
+      - EMAIL_OTP_RESEND_COOLDOWN_SECONDS=${EMAIL_OTP_RESEND_COOLDOWN_SECONDS:-30}
+      - EMAIL_OTP_MAX_RESENDS=${EMAIL_OTP_MAX_RESENDS:-3}
+      - EMAIL_VERIFICATION_EXPIRY_SECONDS=${EMAIL_VERIFICATION_EXPIRY_SECONDS:-600}
+      - EMAIL_VERIFICATION_MAX_ATTEMPTS=${EMAIL_VERIFICATION_MAX_ATTEMPTS:-5}
+      - EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=${EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS:-30}
+      - EMAIL_VERIFICATION_MAX_RESENDS=${EMAIL_VERIFICATION_MAX_RESENDS:-3}
+      - EMAIL_OTP_HASH_SECRET=${EMAIL_OTP_HASH_SECRET:-}
+      - REQUIRE_ADMIN_ACCOUNT_APPROVAL=${REQUIRE_ADMIN_ACCOUNT_APPROVAL:-false}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - TORCH_HOME=/models
       - HF_HOME=/models
       - XDG_CACHE_HOME=/models
     depends_on:
@@ -33,7 +59,7 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379/0
       - QDRANT_URL=http://qdrant:6333
-      - DATABASE_URL=postgresql://user:password@postgres:5432/ctrlf_db
+      - DATABASE_URL=${DATABASE_URL:-postgresql://user:password@postgres:5432/ctrlf_db}
       - HF_HOME=/models
       - XDG_CACHE_HOME=/models
     depends_on:
