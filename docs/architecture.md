@@ -174,9 +174,9 @@ Roles:
 |---|---|
 | `admin` | Users, upload, search, review, audit-related operations |
 | `investigator` | Upload and search |
-| `viewer` | Search and review |
+| `viewer` | Search, authorized clip review, comparison, saved context |
 
-Passwords are stored as PBKDF2 hashes. Audit actions recorded today: login, upload, search, user creation, summarize.
+Passwords are stored as PBKDF2 hashes. Audit actions recorded today: login, upload, search, clip view, comparison session, bookmark, saved search, review note, user creation, summarize.
 
 `/status` checks PostgreSQL, Qdrant, and Redis and sets `degraded` when a dependency is down or replaced (`degraded (sqlite)`, `degraded (in-memory)`). Handlers should return clear HTTP errors when an optional dependency is missing.
 

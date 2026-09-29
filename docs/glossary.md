@@ -4,7 +4,7 @@ Terms used in EvidenceGuard docs and in the v0.4 implementation.
 
 | Term | Meaning |
 |---|---|
-| Analyst | A viewer-role user who searches and reviews evidence and does not upload it |
+| Analyst | A viewer-role user who searches, compares authorized clips, and keeps private notes, and does not upload or export evidence |
 | Audit log | PostgreSQL row recording username, action, detail, and time for login, upload, search, user creation, or summarize |
 | Bodycam / CCTV export | A video file the investigator uploads. Supported extensions: `.mp4`, `.avi`, `.mov`, `.mkv`, `.webm` |
 | CLIP | The vision-language model (`openai/clip-vit-base-patch32` by default) that embeds frames and query text into a shared 512-dimensional space |

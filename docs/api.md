@@ -8,7 +8,7 @@ Protected routes require:
 Authorization: Bearer <jwt>
 ```
 
-Roles are `admin`, `investigator`, and `viewer`. Upload requires `admin` or `investigator`. Search, clips, transcripts, and summaries require any authenticated role. User management requires `admin`.
+Roles are `admin`, `investigator`, and `viewer`. Upload and library listing require `admin` or `investigator`. Search, inline clip playback, transcripts, summaries, comparison, saved searches, bookmarks, and private notes require any authenticated role within camera grants. User management, audit listing, and scope grants require `admin`. Viewers cannot download or export clips (`download=true` and `POST /review/export` return 403).
 
 Video IDs in paths are UUID-shaped. Other IDs never reach the upload directory.
 
@@ -160,7 +160,24 @@ The handler audits action `summarize`.
 
 ## `GET /events/track`
 
-Prototype tracker. It builds candidate visual and lexical events, groups hits that fall close together, and reports camera transitions. Use it to sketch a path across cameras, then confirm with clips and transcripts.
+Prototype tracker. It builds candidate visual and lexical events, groups hits that fall close together, and reports camera transitions. Hits outside the caller's camera grants are dropped.
+
+Clip playback is inline (`Content-Disposition: inline`). `download=true` is rejected.
+
+## Review endpoints
+
+Roles: any authenticated user, scoped to authorized cameras.
+
+| Method | Path | Purpose | Audit action |
+|---|---|---|---|
+| `POST` | `/review/compare` | Exactly two authorized clips. Returns metadata, clip URLs, and `identity_inference: false` | `comparison_session` |
+| `GET`/`POST`/`DELETE` | `/review/saved-searches` | Private saved queries | `saved_search` |
+| `GET`/`POST`/`DELETE` | `/review/bookmarks` | Private clip bookmarks | `bookmark` |
+| `GET`/`POST`/`DELETE` | `/review/notes` | Private notes with video ID and timestamp | `review_note` |
+| `POST` | `/review/export` | Always 403 | denied |
+| `POST` | `/review/scopes` | Admin-only camera/case grant | `scope_grant` |
+
+Private notes do not update `videos` or other evidence tables.
 
 ## Authentication endpoints
 

@@ -546,9 +546,17 @@
         .result-card:hover {
             border-color: var(--accent-primary);
         }
-
-        /* Brutalist frame preview placeholder with canvas/stripes */
+        .result-card.selected-compare {
+            border-color: var(--accent-primary);
+        }
+        .compare-check {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            z-index: 2;
+        }
         .frame-placeholder {
+            position: relative;
             aspect-ratio: 16 / 9;
             background: repeating-linear-gradient(
                 -45deg,
@@ -815,7 +823,7 @@
         }
 
         /* Clip Viewer Modal */
-        #clipModal {
+        #clipModal, #compareModal {
             position: fixed;
             inset: 0;
             background-color: rgba(0,0,0,0.92);
@@ -824,6 +832,13 @@
             align-items: center;
             z-index: 2000;
             padding: 24px;
+        }
+        #compareModal .modal-container {
+            display: flex;
+            flex-direction: column;
+            height: auto;
+            max-height: 92vh;
+            width: min(1100px, 96vw);
         }
 
         .modal-container {
@@ -1264,6 +1279,9 @@
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                         WAR ROOM SEARCH
                     </button>
+                    <button class="nav-item" id="navReview" onclick="switchTab('review')">
+                        REVIEW DESK
+                    </button>
                     <button class="nav-item" id="navLibrary" onclick="switchTab('library')">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                         VIDEO LIBRARY
@@ -1360,7 +1378,9 @@
 
                             <button class="secondary" onclick="clearFilters()" style="margin-top:8px;">Clear Filters</button>
                             
-                            <button onclick="executeSearch()" style="margin-top:4px; height:34px;">EXECUTE QUERY</button>
+                            <button class="secondary" onclick="saveCurrentSearch()" style="margin-top:8px;">Save search</button>
+                            <button class="secondary" onclick="openSelectedComparison()" style="margin-top:4px;">Compare two clips</button>
+                            <div class="search-hint" id="compareHint" style="margin-top:8px;">Select exactly two hits. Comparison does not identify a person.</div>
                         </div>
 
                         <!-- Results Grid Area -->
@@ -1390,6 +1410,37 @@
                                     System Idle. Input query description or execute search to retrieve evidence records.
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="viewReview" class="view-panel hidden">
+                    <div class="split-layout">
+                        <div class="filter-rail">
+                            <h3>Private review notes</h3>
+                            <hr style="margin: 8px 0;">
+                            <p class="search-hint">Notes stay on this operator account. They do not change video metadata and are not a finding.</p>
+                            <div class="form-group">
+                                <label for="noteVideoId">Video ID</label>
+                                <input type="text" id="noteVideoId" class="mono-input" placeholder="UUID">
+                            </div>
+                            <div class="form-group">
+                                <label for="noteTimestamp">Timestamp (seconds)</label>
+                                <input type="number" id="noteTimestamp" min="0" step="0.1" value="0">
+                            </div>
+                            <div class="form-group">
+                                <label for="noteBody">Note</label>
+                                <input type="text" id="noteBody" placeholder="Review reminder only">
+                            </div>
+                            <button onclick="saveReviewNote()" style="margin-top:8px; height:34px;">Save note</button>
+                        </div>
+                        <div class="results-area">
+                            <h2>Saved searches</h2>
+                            <div id="savedSearchList" class="empty-state">No saved searches.</div>
+                            <h2 style="margin-top:24px;">Bookmarked clips</h2>
+                            <div id="bookmarkList" class="empty-state">No bookmarks.</div>
+                            <h2 style="margin-top:24px;">Notes</h2>
+                            <div id="noteList" class="empty-state">No notes.</div>
                         </div>
                     </div>
                 </div>
@@ -1601,7 +1652,42 @@
         </div>
     </div>
 
-    <!-- Interactive Clip Viewer Detail Modal -->
+    <div id="compareModal">
+        <div class="modal-container" style="flex-direction:column; width:min(1100px, 96vw);">
+            <div class="modal-player-header">
+                <div>
+                    <span class="mono" style="font-weight:700; color:var(--accent-primary);">SIDE-BY-SIDE REVIEW</span>
+                    <span class="mono" style="color:var(--text-muted); margin-left:12px;">Review aid only. Not an identity match.</span>
+                </div>
+                <button class="secondary" onclick="closeCompareModal()" style="padding: 4px 10px; font-size:10px;">Close</button>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px;">
+                <div>
+                    <div class="mono" id="compareLeftMeta" style="margin-bottom:8px; font-size:11px;"></div>
+                    <video id="compareLeftPlayer" preload="metadata" style="width:100%; background:#000;"></video>
+                </div>
+                <div>
+                    <div class="mono" id="compareRightMeta" style="margin-bottom:8px; font-size:11px;"></div>
+                    <video id="compareRightPlayer" preload="metadata" style="width:100%; background:#000;"></video>
+                </div>
+            </div>
+            <div class="custom-controls">
+                <div class="controls-row">
+                    <div class="controls-left">
+                        <button onclick="comparePlay()" style="padding: 6px 12px;">Play</button>
+                        <button class="secondary" onclick="comparePause()" style="padding: 6px 12px;">Pause</button>
+                        <button class="secondary" onclick="compareRestart()" style="padding: 6px 12px;">Restart</button>
+                    </div>
+                    <div class="controls-right">
+                        <label style="display:flex; align-items:center; gap:8px; font-size:12px;">
+                            <input type="checkbox" id="compareSyncToggle" onchange="onCompareSyncToggle()">
+                            Sync playback
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
     <div id="clipModal">
         <div class="modal-container">
             <!-- Video Player pane -->
@@ -1639,6 +1725,9 @@
                         <div class="controls-right">
                             <button class="secondary" onclick="toggleVolume()" id="btnPlayerMuted" style="padding: 6px 12px;">UNMUTE</button>
                             <button class="secondary" onclick="toggleFullscreen()" style="padding: 6px 12px;">FULLSCREEN</button>
+                            <button class="secondary viewer-hide-export hidden" id="btnClipDownload">Download</button>
+                            <button class="secondary" onclick="bookmarkActiveClip()" style="padding: 6px 12px;">Bookmark</button>
+                            <button class="secondary" onclick="noteActiveClip()" style="padding: 6px 12px;">Private note</button>
                         </div>
                     </div>
                 </div>
@@ -1692,6 +1781,9 @@
         let currentRole = null;
         let activeTab = 'search';
         let isSearchMode = 'search'; // 'search' or 'track'
+        let compareSelection = [];
+        let activeClipMeta = null;
+        let compareSync = false;
         let systemStatusInterval = null;
         let videoPollingInterval = null;
         
@@ -1862,6 +1954,7 @@
             // Hide/Show navigation links based on roles
             if (currentRole === 'viewer') {
                 searchTab.classList.remove('hidden');
+                document.getElementById('navReview').classList.remove('hidden');
                 libraryTab.classList.add('hidden');
                 auditTab.classList.add('hidden');
                 usersTab.classList.add('hidden');
@@ -1920,6 +2013,8 @@
                 loadOperatorsDirectory();
             } else if (tabId === 'profile') {
                 loadOperatorProfile();
+            } else if (tabId === 'review') {
+                loadReviewDesk();
             } else if (tabId === 'face') {
                 loadEnrollmentDirectory();
             }
@@ -2863,8 +2958,11 @@
                         const rrfVal = hit.rrf_score || 0;
 
                         gridHtml += `
-                            <div class="result-card" onclick="openClipPlayer('${hit.video_id}', ${Math.max(0, ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(evt.camera_id)}')">
-                                <div class="frame-placeholder">
+                            <div class="result-card" data-video="${hit.video_id}" data-start="${Math.max(0, ts - 5)}" data-end="${ts + 5}" data-source="${ts}" data-camera="${escapeHtml(evt.camera_id)}">
+                                <div class="frame-placeholder" onclick="openClipPlayer('${hit.video_id}', ${Math.max(0, ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(evt.camera_id)}')">
+                                    <label class="compare-check" onclick="event.stopPropagation()">
+                                        <input type="checkbox" onchange="toggleCompareClip(this)">
+                                    </label>
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg>
                                     <span style="font-family:'Geist Mono', monospace; font-size:10px;">TACTICAL CLUSTER MATCH</span>
                                     <div class="time-display mono">${formatMMSS(ts)}</div>
@@ -2925,13 +3023,16 @@
                         const scoreLabel = hit.rerank_score ? 'RERANK' : 'RRF';
 
                         gridHtml += `
-                            <div class="result-card" onclick="openClipPlayer('${hit.video_id}', ${maxZero(ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(cam)}')">
-                                <div class="frame-placeholder">
+                            <div class="result-card" data-video="${hit.video_id}" data-start="${maxZero(ts - 5)}" data-end="${ts + 5}" data-source="${ts}" data-camera="${escapeHtml(cam)}">
+                                <div class="frame-placeholder" onclick="openClipPlayer('${hit.video_id}', ${maxZero(ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(cam)}')">
+                                    <label class="compare-check" onclick="event.stopPropagation()">
+                                        <input type="checkbox" onchange="toggleCompareClip(this)">
+                                    </label>
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                                     <span style="font-family:'Geist Mono', monospace; font-size:10px;">HYBRID RETRIEVAL HIT</span>
                                     <div class="time-display mono">${formatMMSS(ts)}</div>
                                 </div>
-                                <div class="card-body">
+                                <div class="card-body" onclick="openClipPlayer('${hit.video_id}', ${maxZero(ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(cam)}')">
                                     <div class="card-header-row">
                                         <span class="camera-badge mono">${escapeHtml(cam)}</span>
                                         <span class="score-badge mono">${score.toFixed(4)} ${scoreLabel}</span>
@@ -3277,9 +3378,7 @@
             const modal = document.getElementById('clipModal');
             modal.style.display = 'flex';
             
-            activeVideoId = videoId;
-            activeVideoTranscripts = [];
-            activeClipStart = start;
+            activeClipMeta = { videoId, start, end, targetTime, cameraId: camera_id };
             
             document.getElementById('modalCameraId').innerText = `CAMERA: ${camera_id.toUpperCase()}`;
             document.getElementById('modalTimestamp').innerText = `TIME OFFSET: ${formatMMSS(targetTime)}`;
@@ -3501,6 +3600,189 @@
                 videoPlayer.play();
                 playerPlayBtn.innerText = 'PAUSE';
             }
+        }
+
+        function clipRefFromCard(card) {
+            return {
+                video_id: card.dataset.video,
+                start_ts: Number(card.dataset.start),
+                end_ts: Number(card.dataset.end),
+                source_ts: Number(card.dataset.source),
+                camera_id: card.dataset.camera
+            };
+        }
+
+        function toggleCompareClip(input) {
+            const card = input.closest('.result-card');
+            const ref = clipRefFromCard(card);
+            if (input.checked) {
+                if (compareSelection.length >= 2) {
+                    input.checked = false;
+                    document.getElementById('compareHint').innerText = 'Select exactly two hits.';
+                    return;
+                }
+                compareSelection.push(ref);
+                card.classList.add('selected-compare');
+            } else {
+                compareSelection = compareSelection.filter(item => !(item.video_id === ref.video_id && item.source_ts === ref.source_ts && item.start_ts === ref.start_ts));
+                card.classList.remove('selected-compare');
+            }
+            document.getElementById('compareHint').innerText = `${compareSelection.length} selected. Comparison does not identify a person.`;
+        }
+
+        async function openSelectedComparison() {
+            if (compareSelection.length !== 2) {
+                document.getElementById('compareHint').innerText = 'Select exactly two authorized clips.';
+                return;
+            }
+            const res = await fetch('/review/compare', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ clips: compareSelection })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                document.getElementById('compareHint').innerText = data.detail || 'Comparison was not allowed.';
+                return;
+            }
+            await showCompareSession(data);
+        }
+
+        async function loadClipBlob(url) {
+            const res = await fetch(url, { headers: getHeaders() });
+            if (!res.ok) throw new Error('Clip unavailable');
+            return URL.createObjectURL(await res.blob());
+        }
+
+        async function showCompareSession(data) {
+            const modal = document.getElementById('compareModal');
+            const left = document.getElementById('compareLeftPlayer');
+            const right = document.getElementById('compareRightPlayer');
+            document.getElementById('compareLeftMeta').innerText =
+                `CAMERA ${data.left.camera_id || 'UNKNOWN'} // VIDEO ${data.left.video_id} // TS ${formatMMSS(data.left.source_timestamp)} // DUR ${formatMMSS(data.left.duration)}`;
+            document.getElementById('compareRightMeta').innerText =
+                `CAMERA ${data.right.camera_id || 'UNKNOWN'} // VIDEO ${data.right.video_id} // TS ${formatMMSS(data.right.source_timestamp)} // DUR ${formatMMSS(data.right.duration)}`;
+            left.src = await loadClipBlob(data.left.clip_url);
+            right.src = await loadClipBlob(data.right.clip_url);
+            modal.style.display = 'flex';
+        }
+
+        function comparePlay() {
+            document.getElementById('compareLeftPlayer').play();
+            document.getElementById('compareRightPlayer').play();
+        }
+
+        function comparePause() {
+            document.getElementById('compareLeftPlayer').pause();
+            document.getElementById('compareRightPlayer').pause();
+        }
+
+        function compareRestart() {
+            const left = document.getElementById('compareLeftPlayer');
+            const right = document.getElementById('compareRightPlayer');
+            left.currentTime = 0;
+            right.currentTime = 0;
+            comparePlay();
+        }
+
+        function onCompareSyncToggle() {
+            compareSync = document.getElementById('compareSyncToggle').checked;
+        }
+
+        function closeCompareModal() {
+            const left = document.getElementById('compareLeftPlayer');
+            const right = document.getElementById('compareRightPlayer');
+            left.pause();
+            right.pause();
+            if (left.src) URL.revokeObjectURL(left.src);
+            if (right.src) URL.revokeObjectURL(right.src);
+            left.removeAttribute('src');
+            right.removeAttribute('src');
+            document.getElementById('compareModal').style.display = 'none';
+        }
+
+        ['compareLeftPlayer', 'compareRightPlayer'].forEach((id, idx) => {
+            const el = document.getElementById(id);
+            el.addEventListener('timeupdate', () => {
+                if (!compareSync) return;
+                const other = document.getElementById(idx === 0 ? 'compareRightPlayer' : 'compareLeftPlayer');
+                if (!el.duration || !other.duration) return;
+                const rel = el.currentTime / el.duration;
+                const target = rel * other.duration;
+                if (Math.abs(other.currentTime - target) > 0.25) other.currentTime = target;
+            });
+        });
+
+        async function saveCurrentSearch() {
+            const query = searchField.value.trim();
+            if (!query) return;
+            await fetch('/review/saved-searches', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    query_text: query,
+                    camera_id: filterCamera.value.trim() || null,
+                    object_label: filterObject.value.trim() || null
+                })
+            });
+            loadReviewDesk();
+        }
+
+        async function bookmarkActiveClip() {
+            if (!activeClipMeta) return;
+            await fetch('/review/bookmarks', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    video_id: activeClipMeta.videoId,
+                    camera_id: activeClipMeta.cameraId,
+                    start_ts: activeClipMeta.start,
+                    end_ts: activeClipMeta.end,
+                    source_ts: activeClipMeta.targetTime
+                })
+            });
+        }
+
+        async function noteActiveClip() {
+            if (!activeClipMeta) return;
+            document.getElementById('noteVideoId').value = activeClipMeta.videoId;
+            document.getElementById('noteTimestamp').value = activeClipMeta.targetTime;
+            switchTab('review');
+            closeClipModal();
+        }
+
+        async function saveReviewNote() {
+            const videoId = document.getElementById('noteVideoId').value.trim();
+            const timestamp = Number(document.getElementById('noteTimestamp').value);
+            const body = document.getElementById('noteBody').value.trim();
+            await fetch('/review/notes', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_id: videoId, timestamp, body })
+            });
+            document.getElementById('noteBody').value = '';
+            loadReviewDesk();
+        }
+
+        async function loadReviewDesk() {
+            const searches = await fetch('/review/saved-searches', { headers: getHeaders() }).then(r => r.json());
+            const bookmarks = await fetch('/review/bookmarks', { headers: getHeaders() }).then(r => r.json());
+            const notes = await fetch('/review/notes', { headers: getHeaders() }).then(r => r.json());
+            const searchBox = document.getElementById('savedSearchList');
+            searchBox.className = '';
+            searchBox.innerHTML = (searches.searches || []).map(row =>
+                `<div class="card-snippet" style="margin-bottom:8px;"><code class="mono">${escapeHtml(row.query_text)}</code></div>`
+            ).join('') || '<div class="empty-state">No saved searches.</div>';
+            const bookBox = document.getElementById('bookmarkList');
+            bookBox.className = '';
+            bookBox.innerHTML = (bookmarks.bookmarks || []).map(row =>
+                `<div class="card-snippet" style="margin-bottom:8px;"><button class="secondary" onclick="openClipPlayer('${row.video_id}', ${row.start_ts}, ${row.end_ts}, ${row.source_ts}, '${escapeHtml(row.camera_id || 'unknown')}')">Play</button> ${escapeHtml(row.video_id)} @ ${formatMMSS(row.source_ts)}</div>`
+            ).join('') || '<div class="empty-state">No bookmarks.</div>';
+            const noteBox = document.getElementById('noteList');
+            noteBox.className = '';
+            noteBox.innerHTML = (notes.notes || []).map(row =>
+                `<div class="card-snippet" style="margin-bottom:8px;">${escapeHtml(row.video_id)} @ ${row.timestamp}s — ${escapeHtml(row.body)}</div>`
+            ).join('') || '<div class="empty-state">No notes.</div>';
         }
 
         // ------------------ RUN PAGE LOAD INITIALIZATION ------------------
