@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, String, Float, Integer, Text, DateTime, JSON, Index
+from sqlalchemy import Boolean, Column, ForeignKey, LargeBinary, String, Float, Integer, Text, DateTime, JSON, Index
 from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase
 
@@ -41,8 +41,68 @@ class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String, unique=True, index=True, nullable=False)
+    email = Column(String, unique=True, index=True, nullable=True)
     hashed_password = Column(String, nullable=False)
+    full_name = Column(String, nullable=True)
     role = Column(String, default="viewer")  # admin | investigator | viewer
+    account_status = Column(String, default="active", index=True)  # pending_email_verification | pending_approval | active | suspended | disabled
+    email_verified = Column(Boolean, default=True, nullable=False)
+    email_verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)
+    failed_login_attempts = Column(Integer, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
+class EmailVerificationChallenge(Base):
+    __tablename__ = "email_verification_challenges"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    challenge_id = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    code_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    attempt_count = Column(Integer, default=0, nullable=False)
+    resend_count = Column(Integer, default=0, nullable=False)
+    last_sent_at = Column(DateTime, default=datetime.utcnow)
+    verified_at = Column(DateTime, nullable=True)
+    used = Column(Boolean, default=False, nullable=False)
+
+
+class LoginChallenge(Base):
+    __tablename__ = "login_challenges"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    challenge_id = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    otp_hash = Column(String, nullable=False)
+    authentication_method = Column(String, nullable=False)  # password | face
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    verified_at = Column(DateTime, nullable=True)
+    attempt_count = Column(Integer, default=0, nullable=False)
+    resend_count = Column(Integer, default=0, nullable=False)
+    last_sent_at = Column(DateTime, default=datetime.utcnow)
+    used = Column(Boolean, default=False, nullable=False)
+
+class FaceProfile(Base):
+    """Biometric template for operator login. Never used for evidence search."""
+
+    __tablename__ = "face_profiles"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    embedding = Column(LargeBinary, nullable=False)
+    embedding_dimension = Column(Integer, nullable=False)
+    model_name = Column(String, nullable=False)
+    model_version = Column(String, nullable=False)
+    detector_name = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    is_active = Column(Boolean, default=True, nullable=False)
+    enrollment_sample_count = Column(Integer, nullable=False)
+    encrypted = Column(Boolean, default=False, nullable=False)
+
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"

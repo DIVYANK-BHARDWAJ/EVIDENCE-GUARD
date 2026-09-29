@@ -1,7 +1,7 @@
 # Test Plan: Natural Language Video Search and Clip Extraction
 
 ## 1. Test Overview
-This test plan maps unit, integration, and subprocess tests for the CTRL_F Video Search MVP.
+This test plan maps unit, integration, and subprocess tests for the EvidenceGuard video search MVP.
 
 ## 2. Test Coverage Mapping
 | Target Codepath | Test Category | Validation Checks |

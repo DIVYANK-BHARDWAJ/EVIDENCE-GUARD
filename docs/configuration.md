@@ -24,6 +24,20 @@ If PostgreSQL or Qdrant is unreachable, `/status` reports the dependency disconn
 
 Override all three identity settings anywhere the host can see real footage. v0.4 still boots if the defaults are left in place. Rejecting those defaults at startup is scheduled for v0.5, so configuration has to change before then. See [Security](security.md).
 
+## Operator face login
+
+Face authentication is a separate login option for consenting enrolled operators. It does not identify people in uploaded evidence. Details and limits are in [Facial authentication](face-auth.md).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FACE_AUTH_ENABLED` | `true` | `false` hides the camera login and rejects biometric endpoints. Password login stays available |
+| `FACE_MATCH_THRESHOLD` | `0.65` | Minimum FaceNet cosine similarity. Calibrate on the enrolled team |
+| `FACE_MATCH_MARGIN` | `0.08` | Required gap between the best and second-best candidate |
+| `FACE_MAX_IMAGE_MB` | `5` | Maximum upload for one capture |
+| `FACE_LIVENESS_ENABLED` | `false` | When `true`, login also requires a head-turn challenge. This is not spoof detection |
+| `FACE_EMBEDDING_ENCRYPTION_KEY` | unset | Optional Fernet key for templates at rest. Do not commit a real key |
+| `TORCH_HOME` | container `/models` | FaceNet weight cache, shared with the model volume |
+
 ## Ingestion and models
 
 | Variable | Purpose |
@@ -58,9 +72,18 @@ Lexical retrieval depends on a generated column, not only on an environment vari
 
 ```text
 scripts/migrate_tsvector.sql
+scripts/migrate_accounts.sql
 ```
 
-That script creates `audio_transcripts.text_search_vector` and a GIN index.
+`scripts/migrate_accounts.sql` adds operator email, account status, and the email-verification and login-challenge tables. It does not drop `users`. The API also adds missing user columns on startup.
+
+## Operator accounts and Neon
+
+`DATABASE_URL` selects the PostgreSQL server. A local URL and a Neon pooled URL (`sslmode=require`, host containing `-pooler`) use the same SQLAlchemy models. CLIP frame vectors stay in Qdrant.
+
+Set `ADMIN_EMAIL` before turning on `EMAIL_OTP_ENABLED` for the seeded administrator. Existing operators with no email cannot receive a login code until an administrator assigns one. Public registration always creates a `viewer` in `pending_email_verification`. With `REQUIRE_ADMIN_ACCOUNT_APPROVAL=false`, email verification makes the account active. With `true`, an administrator must approve it.
+
+Brevo receives only the operator name, username, email, and one-time code. It does not receive FaceNet templates or evidence. Leave `BREVO_API_KEY` and `DATABASE_URL` out of the browser and out of git.
 
 ## CI-only behavior
 

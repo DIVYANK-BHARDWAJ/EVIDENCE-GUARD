@@ -1,4 +1,4 @@
-# CTRL_F — Final Project Report
+# EvidenceGuard — Final Project Report
 
 **Natural-language semantic search over recorded video, running fully on-premise.**
 
@@ -8,7 +8,7 @@ Version 0.3.0.0 · Last updated 2026-07-14
 
 ## 1. What it does
 
-CTRL_F lets an operator upload recorded footage and later find moments by
+EvidenceGuard lets an operator upload recorded footage and later find moments by
 describing them in plain language — "person in a red shirt near the north gate
 after 1:30" — instead of scrubbing timelines by hand. It combines three signals:
 visual similarity (CLIP), detected objects (YOLO), and speech (Whisper), all

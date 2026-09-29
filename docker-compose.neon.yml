@@ -1,0 +1,25 @@
+# Hosted Neon PostgreSQL. Use with the base file:
+# docker compose -f docker-compose.yml -f docker-compose.neon.yml up --build
+#
+# Set DATABASE_URL to the Neon pooled URL before starting.
+# This overlay does not start the local PostgreSQL service.
+
+services:
+  postgres:
+    profiles: ["local-db"]
+
+  api:
+    depends_on:
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
+      worker:
+        condition: service_started
+
+  worker:
+    depends_on:
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started

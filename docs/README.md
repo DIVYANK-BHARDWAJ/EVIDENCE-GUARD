@@ -17,6 +17,8 @@ Guides for the v0.4 evidence-search platform and the planned KSP intelligence la
 | Run or extend tests | [Testing](testing.md) |
 | See what is shipped and what is planned | [Roadmap](roadmap.md) |
 | Look up a term | [Glossary](glossary.md) |
+| Enroll an operator Face ID | [Facial authentication](face-auth.md) |
+| Create an operator account | [Operator accounts](accounts.md) |
 | Propose a change | [Contributing](contributing.md) |
 
 ## Product in one paragraph

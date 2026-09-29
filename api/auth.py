@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -38,9 +38,11 @@ def verify_password(password: str, hashed: str) -> bool:
     return secrets.compare_digest(digest.hex(), expected)
 
 
-def create_access_token(username: str, role: str) -> str:
+def create_access_token(username: str, role: str, method: str | None = None) -> str:
     expires = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {"sub": username, "role": role, "exp": expires}
+    if method:
+        payload["authentication_method"] = method
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -48,6 +50,9 @@ def get_db():
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -79,6 +84,9 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.query(User).filter(User.username == username).first()
     if user is None:
         raise credentials_error
+    status_name = user.account_status or "active"
+    if user.is_active is False or status_name in {"suspended", "disabled"}:
+        raise credentials_error
     return user
 
 
@@ -100,12 +108,49 @@ def ensure_default_admin():
         if db.query(User).count() == 0:
             username = os.getenv("ADMIN_USERNAME", "admin")
             password = os.getenv("ADMIN_PASSWORD", "admin")
-            db.add(User(username=username, hashed_password=hash_password(password), role="admin"))
+            db.add(User(
+                username=username,
+                hashed_password=hash_password(password),
+                role="admin",
+                full_name="Administrator",
+                account_status="active",
+                email_verified=True,
+                is_active=True,
+                email=os.getenv("ADMIN_EMAIL", "").strip().lower() or None,
+            ))
             db.commit()
             print(f"Seeded default admin user '{username}' (change the password!)")
     except Exception as e:
         db.rollback()
         print(f"Failed to seed default admin: {e}")
+    finally:
+        db.close()
+
+
+def ensure_configured_admin_email():
+    """Attach ADMIN_EMAIL to the existing demo admin when that account has no email yet."""
+    email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    if not email or "@" not in email:
+        return
+    db = SessionLocal()
+    try:
+        username = os.getenv("ADMIN_USERNAME", "admin")
+        user = db.query(User).filter(User.username == username).first()
+        if user is None or user.email:
+            return
+        taken = db.query(User).filter(User.email == email).first()
+        if taken is not None:
+            return
+        user.email = email
+        user.email_verified = True
+        user.email_verified_at = datetime.utcnow()
+        if not user.account_status:
+            user.account_status = "active"
+        db.commit()
+        print(f"Assigned the configured email to operator '{username}'.")
+    except Exception as e:
+        db.rollback()
+        print(f"Failed to assign the configured admin email: {type(e).__name__}")
     finally:
         db.close()
 
@@ -122,13 +167,33 @@ class UserOut(BaseModel):
 
 
 @router.post("/token")
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == form_data.username).first()
+def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    from api.face_rate_limit import allow
+    from services.account_security import (
+        account_block_code,
+        block_message,
+        email_otp_enabled,
+        find_login_user,
+        start_login_challenge,
+    )
+
+    client_host = request.client.host if request.client else "unknown"
+    if not allow(f"password-login:{client_host}", limit=5, window_seconds=60):
+        raise HTTPException(status_code=429, detail={"code": "TOO_MANY_ATTEMPTS", "message": "Too many attempts. Wait a moment and try again."})
+
+    user = find_login_user(db, form_data.username)
     if user is None or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
 
+    blocked = account_block_code(user)
+    if blocked:
+        raise HTTPException(status_code=403, detail={"code": blocked, "message": block_message(blocked)})
+
+    if email_otp_enabled():
+        return start_login_challenge(db, user, "password")
+
     log_action(db, user.username, "login")
-    token = create_access_token(user.username, user.role)
+    token = create_access_token(user.username, user.role, method="password")
     return {"access_token": token, "token_type": "bearer", "role": user.role}
 
 

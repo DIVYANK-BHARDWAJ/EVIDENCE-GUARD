@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.git/
+uploads/
+models/
+local.db
+*.mp4
+*.pptx
+~$*
+.gstack/
+.env

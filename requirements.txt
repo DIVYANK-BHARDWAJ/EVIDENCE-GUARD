@@ -24,6 +24,12 @@ openai-whisper>=20231106
 Pillow>=10.0.1
 ultralytics>=8.0.0
 
+# Operator face login only. Not used by the evidence indexing pipeline.
+# Pinned so pip does not upgrade the existing torch/torchvision/transformers stack.
+# The API image installs this package with --no-deps. See Dockerfile.
+facenet-pytorch==2.6.0
+cryptography>=42.0.0
+
 # Testing
 pytest>=7.4.3
 pytest-cov>=4.1.0
