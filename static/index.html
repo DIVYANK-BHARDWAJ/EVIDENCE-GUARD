@@ -727,6 +727,8 @@
             border: 1px solid var(--border-color);
             padding: 32px;
             width: 380px;
+            max-height: calc(100vh - 48px);
+            overflow-y: auto;
             border-radius: var(--border-radius);
             display: flex;
             flex-direction: column;
@@ -831,7 +833,8 @@
             justify-content: center;
             align-items: center;
             z-index: 2000;
-            padding: 24px;
+            padding: 12px;
+            box-sizing: border-box;
         }
         #compareModal .modal-container {
             display: flex;
@@ -844,12 +847,11 @@
         .modal-container {
             background-color: var(--panel-bg);
             border: 1px solid var(--border-color);
-            width: 1100px;
-            max-width: 95vw;
-            height: 700px;
-            max-height: 90vh;
+            width: min(1100px, 100%);
+            height: calc(100vh - 24px);
+            max-height: calc(100vh - 24px);
             display: grid;
-            grid-template-columns: 1fr 380px;
+            grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
             overflow: hidden;
             border-radius: var(--border-radius);
         }
@@ -858,7 +860,10 @@
             background: #000000;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            overflow: hidden;
             position: relative;
             border-right: 1px solid var(--border-color);
         }
@@ -875,7 +880,8 @@
 
         /* Custom player controls */
         .video-container {
-            flex: 1;
+            flex: 1 1 auto;
+            min-height: 0;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -887,6 +893,16 @@
             width: 100%;
             height: 100%;
             object-fit: contain;
+        }
+
+        #modalVideoPlayer {
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            max-height: 100%;
+            object-fit: contain;
+            object-position: center center;
+            background: #000;
         }
 
         .video-error-overlay {
@@ -925,6 +941,7 @@
         }
 
         .custom-controls {
+            flex: 0 0 auto;
             padding: 12px 16px;
             background: rgba(20, 20, 20, 0.95);
             border-top: 1px solid var(--border-color);
@@ -944,7 +961,8 @@
         .controls-left, .controls-right {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .seek-bar-wrapper {
@@ -988,6 +1006,9 @@
             display: flex;
             flex-direction: column;
             height: 100%;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
         }
 
         .sidebar-header {
@@ -1059,6 +1080,43 @@
             text-transform: uppercase;
         }
 
+        .activity-line {
+            cursor: pointer;
+            margin: 0 0 8px;
+            line-height: 1.45;
+        }
+        .activity-line:hover { color: var(--accent-primary); }
+        .second-row.active { border-color: var(--accent-primary); }
+        .track-row {
+            display: grid;
+            grid-template-columns: 88px 1fr;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .track-name {
+            font-family: 'Geist Mono', monospace;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        .track-rail {
+            position: relative;
+            height: 16px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border-color);
+        }
+        .track-bar {
+            position: absolute;
+            top: 2px;
+            height: 10px;
+            border: 0;
+            padding: 0;
+            cursor: pointer;
+            min-width: 6px;
+        }
+
         /* Utility classes */
         .hidden {
             display: none !important;
@@ -1094,7 +1152,7 @@
             }
             .modal-container {
                 grid-template-columns: 1fr;
-                height: 90vh;
+                height: calc(100vh - 24px);
             }
             .modal-sidebar-pane {
                 border-top: 1px solid var(--border-color);
@@ -1104,6 +1162,19 @@
     </style>
 </head>
 <body>
+
+    <div id="deleteAccountModal" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:80; display:flex; align-items:center; justify-content:center; padding:24px;">
+        <div style="width:min(520px, 100%); background:#0B1110; border:1px solid #ff6b6b; padding:20px; color:#E8FFF4;">
+            <div style="letter-spacing:0.08em; color:#ff6b6b;">PERMANENTLY DELETE OPERATOR?</div>
+            <pre id="deleteAccountCopy" class="mono" style="white-space:pre-wrap; color:#8A9A94; margin:12px 0;"></pre>
+            <p style="font-size:13px;">This removes the operator account, password, email association, Face ID profile, enrollment images, login challenges, and camera permissions. Evidence videos and cameras stay. This cannot be undone.</p>
+            <input id="deleteConfirmInput" class="mono-input" placeholder="DELETE username" style="width:100%; margin:8px 0 12px;">
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="secondary" onclick="closeDeleteAccount()">CANCEL</button>
+                <button type="button" style="background:#5a2020;color:#ffb4b4;border:1px solid #ff6b6b;" onclick="confirmDeleteAccount()">PERMANENTLY DELETE ACCOUNT</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Authentication Overlay Screen -->
     <div id="loginOverlay">
@@ -1155,7 +1226,23 @@
                     <input type="checkbox" id="signupTerms">
                     <span>I confirm this account is for authorized EvidenceGuard access.</span>
                 </label>
-                <button type="submit" style="width:100%; height:38px;">CREATE SECURE ACCOUNT</button>
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">FACE CAPTURE</div>
+                <div class="face-readout" id="signupFaceNotice">Capture your own face now. The administrator is approving this account and these five captures before access is granted.</div>
+                <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px;">
+                    <input type="checkbox" id="signupFaceConsent">
+                    <span>I consent to storing these face captures for administrator review inside EvidenceGuard.</span>
+                </label>
+                <div class="face-stage">
+                    <video id="signupFaceVideo" autoplay playsinline muted></video>
+                    <div class="face-oval"></div>
+                </div>
+                <div class="face-prompt" id="signupFacePrompt">LOOK FORWARD</div>
+                <div class="face-readout" id="signupFaceReadout">CAPTURE 0 / 5</div>
+                <div id="signupFaceSteps" class="mono" style="font-size:12px; color:#8A9A94;"></div>
+                <button type="button" class="secondary" onclick="beginSignupCapture()">OPEN CAMERA</button>
+                <button type="button" class="secondary" onclick="captureSignupFace()">CAPTURE THIS ANGLE</button>
+                <div class="login-error" id="signupStatus"></div>
+                <button type="submit" id="signupSubmit" style="width:100%; height:38px;">CREATE ACCOUNT AND SUBMIT FACE</button>
                 <button type="button" class="secondary" onclick="showLoginForm()">RETURN TO LOGIN</button>
             </form>
 
@@ -1210,6 +1297,14 @@
                         <button type="button" class="secondary" onclick="showLoginForm()" style="flex:1; height:36px;">START OVER</button>
                     </div>
                 </div>
+            </div>
+
+            <div id="deletedAccountPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; letter-spacing:0.08em; color:#FFB800;">ACCOUNT DELETED</div>
+                <p style="font-size:13px; color:var(--text-muted); margin:0;">This operator account was permanently removed by an EvidenceGuard administrator. Previous credentials and Face ID enrollment are no longer valid.</p>
+                <p style="font-size:13px; margin:0;">To regain access: create a new account, verify your email, wait for administrator approval, then register Face ID again.</p>
+                <button type="button" onclick="showSignupForm()" style="height:38px;">CREATE NEW ACCOUNT</button>
+                <button type="button" class="secondary" onclick="showLoginForm()" style="height:36px;">BACK TO LOGIN</button>
             </div>
 
             <div id="createAccountRow" style="margin-top:14px; text-align:center; font-size:12px;">
@@ -1292,6 +1387,9 @@
                     </button>
                     <button class="nav-item" id="navProfile" onclick="switchTab('profile')">
                         OPERATOR PROFILE
+                    </button>
+                    <button class="nav-item hidden" id="navCommand" onclick="switchTab('command')">
+                        ADMIN CONTROL
                     </button>
                     <button class="nav-item" id="navUsers" onclick="switchTab('users')">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
@@ -1449,7 +1547,7 @@
                 <div id="viewLibrary" class="view-panel hidden">
                     <div class="split-layout">
                         <!-- Left sidebar upload protocol -->
-                        <div class="filter-rail">
+                        <div class="filter-rail" id="uploadRail">
                             <h3>Ingestion Protocol</h3>
                             <hr style="margin: 8px 0;">
                             <div id="uploadError" class="login-error"></div>
@@ -1535,11 +1633,128 @@
                 <div id="viewProfile" class="view-panel hidden">
                     <h2>Operator Profile</h2>
                     <div class="face-readout" id="profileReadout">LOADING</div>
+                    <h3 style="margin-top:20px;">OPERATOR SECURITY</h3>
+                    <div class="face-readout" id="faceSecurityReadout">EMAIL ........... —<br>FACE ID ......... —</div>
+                    <p id="faceSecurityNote" class="mono" style="color:var(--text-muted); font-size:12px; max-width:640px;"></p>
                     <div style="display:flex; gap:8px; margin-top:16px; flex-wrap:wrap;">
                         <button type="button" class="secondary" onclick="changeOwnPassword()">CHANGE PASSWORD</button>
                         <button type="button" class="secondary" onclick="changeOwnEmail()">UPDATE EMAIL</button>
-                        <button type="button" class="secondary" onclick="openOwnFaceEnrollment()">ENROLL FACE ID</button>
-                        <button type="button" class="secondary" onclick="removeOwnFace()">REMOVE FACE ID</button>
+                        <button type="button" id="faceRequestButton" class="secondary" onclick="openOwnFaceEnrollment()">REGISTER MY FACE</button>
+                        <button type="button" id="faceCancelButton" class="secondary hidden" onclick="cancelOwnFaceRequest()">CANCEL REQUEST</button>
+                    </div>
+                    <div id="selfEnrollPanel" class="hidden" style="margin-top:20px; max-width:680px; border:1px solid var(--border-color); padding:16px; background:#0B1110;">
+                        <h3>FACE ID REGISTRATION</h3>
+                        <p style="color:var(--text-muted); font-size:12px;">EvidenceGuard uses your facial template only for operator authentication. Your face will not be used to identify people inside uploaded CCTV or bodycam evidence.</p>
+                        <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px; margin:12px 0;">
+                            <input type="checkbox" id="selfEnrollConsent">
+                            <span>I consent to the collection and processing of my facial images for EvidenceGuard operator authentication.</span>
+                        </label>
+                        <div id="selfEnrollError" class="login-error"></div>
+                        <div class="face-stage" style="max-width:520px;">
+                            <video id="selfEnrollVideo" autoplay playsinline muted></video>
+                            <div class="face-oval"></div>
+                        </div>
+                        <div class="face-prompt" id="selfEnrollPrompt" style="margin-top:12px;">LOOK FORWARD</div>
+                        <div class="face-readout" id="selfEnrollReadout" style="margin-top:8px;">CAPTURE 0 / 5</div>
+                        <div id="selfEnrollSteps" class="mono" style="margin-top:8px; font-size:12px; color:#8A9A94;"></div>
+                        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                            <button type="button" onclick="startSelfEnrollCamera()">START CAMERA</button>
+                            <button type="button" id="selfCaptureButton" onclick="captureSelfEnrollSample()">CAPTURE</button>
+                            <button type="button" class="secondary" onclick="stopOperatorCamera()">STOP CAMERA</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="viewCommand" class="view-panel hidden">
+                    <h2>ADMIN CONTROL CENTER</h2>
+                    <p class="mono" style="color:var(--text-secondary);">SYSTEM AUTHORITY · ADMIN</p>
+                    <div id="commandStats" class="mono" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin:16px 0;"></div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+                        <button type="button" class="secondary" onclick="showCommandSection('operators')">MANAGE OPERATORS</button>
+                        <button type="button" class="secondary" onclick="showCommandSection('cameras')">MANAGE CAMERAS</button>
+                        <button type="button" class="secondary" onclick="switchTab('face')">FACE ID CONTROL</button>
+                        <button type="button" class="secondary" id="faceRequestNav" onclick="showCommandSection('faces')">FACE ID REQUESTS</button>
+                        <button type="button" class="secondary" onclick="showCommandSection('database')">DATABASE CONTROL</button>
+                        <button type="button" class="secondary" onclick="showCommandSection('audit')">AUDIT LOG</button>
+                    </div>
+                    <div id="commandOperators">
+                        <h3>OPERATORS</h3>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                            <button type="button" class="secondary" onclick="setOperatorFilter('all')">ALL</button>
+                            <button type="button" class="secondary" onclick="setOperatorFilter('active')">ACTIVE</button>
+                            <button type="button" class="secondary" onclick="setOperatorFilter('pending')">PENDING</button>
+                            <button type="button" class="secondary" onclick="setOperatorFilter('suspended')">SUSPENDED</button>
+                            <button type="button" class="secondary" onclick="loadDeletionHistory()">DELETION HISTORY</button>
+                        </div>
+                        <div id="deletionHistory" class="hidden" style="margin-bottom:12px; border:1px solid var(--border-color); padding:12px;"></div>
+                        <div style="overflow-x:auto; border:1px solid var(--border-color);">
+                            <table>
+                                <thead><tr><th>NAME</th><th>USERNAME</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>EMAIL</th><th>FACE ID</th><th>ACTIONS</th></tr></thead>
+                                <tbody id="commandOperatorBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="commandCameras" class="hidden">
+                        <h3>CAMERA MANAGEMENT</h3>
+                        <form id="cameraForm" onsubmit="event.preventDefault(); registerCamera();" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-bottom:16px;">
+                            <input id="newCameraId" class="mono-input" placeholder="CAMERA ID" required>
+                            <input id="newCameraName" class="mono-input" placeholder="DISPLAY NAME" required>
+                            <input id="newCameraDescription" class="mono-input" placeholder="DESCRIPTION">
+                            <input id="newCameraLocation" class="mono-input" placeholder="LOCATION LABEL">
+                            <button type="submit">REGISTER CAMERA</button>
+                        </form>
+                        <div id="cameraError" class="login-error"></div>
+                        <div style="overflow-x:auto; border:1px solid var(--border-color);">
+                            <table>
+                                <thead><tr><th>CAMERA ID</th><th>NAME</th><th>STATUS</th><th>VIDEOS</th><th>ACTIONS</th></tr></thead>
+                                <tbody id="commandCameraBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="commandDatabase" class="hidden">
+                        <h3>DATABASE CONTROL</h3>
+                        <div id="commandDatabaseBody" class="mono"></div>
+                        <div style="margin-top:16px; border:1px solid #5a2020; padding:12px;">
+                            <div style="color:#ff6b6b;">DANGER ZONE</div>
+                            <p>Expired login and email challenges can be removed. Operators, Face ID profiles, cameras, and audit history stay.</p>
+                            <button type="button" class="secondary" onclick="cleanupExpiredAuth()">DELETE EXPIRED AUTH CHALLENGES</button>
+                        </div>
+                    </div>
+                    <div id="commandFaces" class="hidden">
+                        <h3>FACE ID REQUESTS</h3>
+                        <p class="mono" style="color:var(--text-muted); font-size:12px;">New accounts appear here with their five face captures. Open VIEW FACE CAPTURES to see the photographs. They are not attached to email.</p>
+                        <div style="overflow-x:auto; border:1px solid var(--border-color);">
+                            <table>
+                                <thead><tr><th>OPERATOR</th><th>USERNAME</th><th>ROLE</th><th>SAMPLES</th><th>SUBMITTED</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+                                <tbody id="faceRequestBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="faceReviewPanel" class="hidden" style="margin-top:20px; border:1px solid var(--border-color); padding:16px; background:#0B1110;">
+                            <h3>FACE ID ENROLLMENT REVIEW</h3>
+                            <div class="face-readout" id="faceReviewMeta"></div>
+                            <div id="faceReviewSamples" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-top:12px;"></div>
+                            <div class="face-readout" id="faceReviewQuality" style="margin-top:12px;"></div>
+                            <div id="faceReviewError" class="login-error"></div>
+                            <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                                <button type="button" id="approveFaceButton" onclick="approveFaceRequest()">APPROVE FACE ID</button>
+                                <button type="button" class="secondary" onclick="rejectFaceRequest()">REJECT REQUEST</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="commandAudit" class="hidden">
+                        <h3>AUDIT LOG</h3>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                            <input id="auditActionFilter" class="mono-input" placeholder="ACTION">
+                            <input id="auditOperatorFilter" class="mono-input" placeholder="ADMIN">
+                            <input id="auditCameraFilter" class="mono-input" placeholder="CAMERA">
+                            <button type="button" class="secondary" onclick="loadCommandAudit()">FILTER</button>
+                        </div>
+                        <div style="overflow-x:auto; border:1px solid var(--border-color);">
+                            <table>
+                                <thead><tr><th>TIME</th><th>ADMIN</th><th>ACTION</th><th>DETAIL</th></tr></thead>
+                                <tbody id="commandAuditBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -1566,7 +1781,7 @@
                                     <label for="newUserRole">Access Privileges</label>
                                     <select id="newUserRole">
                                         <option value="viewer">Viewer (Search only)</option>
-                                        <option value="analyst">Analyst (Review, upload, and export)</option>
+                                        <option value="analyst">Analyst (Search, review, upload, and export)</option>
                                         <option value="investigator">Investigator (Search & Ingestion)</option>
                                         <option value="admin">System Admin (Full clearance)</option>
                                     </select>
@@ -1744,7 +1959,9 @@
                     </div>
                     <div class="controls-row">
                         <div class="controls-left">
+                            <button class="secondary" onclick="stepSecond(-1)" style="padding: 6px 10px;">PREV SECOND</button>
                             <button id="btnPlayerPlay" onclick="togglePlayPause()" style="padding: 6px 12px;">PLAY</button>
+                            <button class="secondary" onclick="stepSecond(1)" style="padding: 6px 10px;">NEXT SECOND</button>
                             <span class="mono" id="playerTimeDisplay" style="color:var(--text-muted);">00:00 / 00:00</span>
                         </div>
                         <div class="controls-right">
@@ -1766,6 +1983,7 @@
                     <div class="pulse-light" id="summarizerPulse"></div>
                 </div>
                 <div class="sidebar-scroll-content">
+                    <div class="summary-block" id="frameSummary">Step with PREV SECOND or NEXT SECOND. Each stop is one second of the clip.</div>
                     <div class="form-group">
                         <label for="summarizeChunkSecs">Segment Interval</label>
                         <div style="display:flex; gap:8px;">
@@ -1785,9 +2003,10 @@
                     </div>
 
                     <div id="summarizerResult" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                        <div class="summary-block" id="aiPipelineStatus"></div>
                         <div class="summary-block" id="summarizerText"></div>
                         <div style="display:flex; flex-direction:column; gap:8px;">
-                            <span style="font-family:'Geist Mono', monospace; font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Interactive Evidence Log</span>
+                            <span style="font-family:'Geist Mono', monospace; font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Object timeline</span>
                             <div id="summarizerChunks"></div>
                         </div>
                     </div>
@@ -1831,6 +2050,9 @@
         let activeVideoDuration = 0;
         let activeVideoTranscripts = [];
         let activeClipStart = 0;
+        let activeClipEnd = 0;
+        let frameSamples = [];
+        let secondSummaries = [];
 
         // Bidirectional query sync blockers to prevent loops
         let isSyncingFromQuery = false;
@@ -1946,7 +2168,13 @@
         }
 
         // Initialize session on page load
+        function rememberFaceRequestLink() {
+            const requestId = new URLSearchParams(window.location.search).get('face_request');
+            if (requestId) sessionStorage.setItem('pendingFaceRequest', requestId);
+        }
+
         async function checkSession() {
+            rememberFaceRequestLink();
             await fetchSystemStatus();
             
             // Poll status every 10 seconds
@@ -1975,8 +2203,13 @@
                 document.getElementById('loginOverlay').classList.add('hidden');
                 document.getElementById('appContainer').classList.remove('hidden');
 
-                // Load initial search tab content
-                switchTab('search');
+                const pendingReview = sessionStorage.getItem('pendingFaceRequest');
+                if (currentRole === 'admin' && (pendingReview || await adminHasPendingFaceRequest())) {
+                    switchTab('command');
+                } else {
+                    if (pendingReview) sessionStorage.removeItem('pendingFaceRequest');
+                    switchTab('search');
+                }
             } catch (err) {
                 triggerLogout();
             }
@@ -2014,14 +2247,20 @@
                 auditTab.classList.remove('hidden');
                 usersTab.classList.remove('hidden');
                 faceTab.classList.remove('hidden');
+                const commandTab = document.getElementById('navCommand');
+                if (commandTab) commandTab.classList.remove('hidden');
             }
+            const commandTab = document.getElementById('navCommand');
+            if (commandTab && currentRole !== 'admin') commandTab.classList.add('hidden');
+            const uploadRail = document.getElementById('uploadRail');
+            if (uploadRail) uploadRail.classList.toggle('hidden', currentRole !== 'admin' && currentRole !== 'investigator');
         }
 
         // Switch navigation tabs
         function switchTab(tabId) {
             // Role gate check
             if (tabId === 'library' && currentRole === 'viewer') return;
-            if ((tabId === 'audit' || tabId === 'users' || tabId === 'face') && currentRole !== 'admin') return;
+            if ((tabId === 'audit' || tabId === 'users' || tabId === 'face' || tabId === 'command') && currentRole !== 'admin') return;
 
             activeTab = tabId;
 
@@ -2062,6 +2301,8 @@
                 loadReviewDesk();
             } else if (tabId === 'face') {
                 loadEnrollmentDirectory();
+            } else if (tabId === 'command') {
+                loadAdminCenter();
             }
         }
 
@@ -2089,7 +2330,15 @@
                 const res = await fetch('/auth/token', { method: 'POST', body });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
+                    const code = data.detail && data.detail.code;
                     const message = (data.detail && data.detail.message) || (typeof data.detail === 'string' ? data.detail : '');
+                    if (code === 'ACCOUNT_DELETED') {
+                        showAuthPanel('deletedAccountPanel');
+                        return;
+                    }
+                    if (code === 'ACCOUNT_SUSPENDED') {
+                        throw new Error('ACCOUNT SUSPENDED. This operator account has been suspended by an administrator. Contact an EvidenceGuard administrator.');
+                    }
                     if (res.status === 401) {
                         throw new Error(message || 'Authentication Failed. Check username and password credentials.');
                     }
@@ -2120,7 +2369,7 @@
         let pendingChallengeKind = '';
 
         function authPanels() {
-            return ['loginForm', 'signupForm', 'verifyEmailForm', 'activationPanel', 'otpForm', 'faceLoginBlock', 'createAccountRow'];
+            return ['loginForm', 'signupForm', 'verifyEmailForm', 'activationPanel', 'otpForm', 'faceLoginBlock', 'deletedAccountPanel', 'createAccountRow'];
         }
 
         function showAuthPanel(activeId) {
@@ -2134,6 +2383,16 @@
                 document.getElementById('createAccountRow').classList.remove('hidden');
             }
             document.getElementById('loginError').style.display = 'none';
+            const panel = document.querySelector('.login-panel');
+            if (panel) panel.scrollTop = 0;
+        }
+
+        function showSignupStatus(message) {
+            const node = document.getElementById('signupStatus');
+            if (!node) return;
+            node.innerText = message || '';
+            node.style.display = message ? 'block' : 'none';
+            if (message) node.scrollIntoView({ block: 'nearest' });
         }
 
         function showLoginForm() {
@@ -2143,6 +2402,12 @@
         }
 
         function showSignupForm() {
+            signupSamples = [];
+            renderSignupSteps();
+            const prompt = document.getElementById('signupFacePrompt');
+            const readout = document.getElementById('signupFaceReadout');
+            if (prompt) prompt.innerText = 'CAPTURE 1 / 5 · LOOK FORWARD';
+            if (readout) readout.innerText = 'CAPTURE 0 / 5';
             showAuthPanel('signupForm');
         }
 
@@ -2181,39 +2446,62 @@
         }
 
         async function submitRegistration() {
-            const errDiv = document.getElementById('loginError');
-            errDiv.style.display = 'none';
+            const submit = document.getElementById('signupSubmit');
+            showSignupStatus('');
             const password = document.getElementById('signupPassword').value;
             if (password !== document.getElementById('signupPasswordConfirm').value) {
-                errDiv.innerText = 'Password confirmation does not match.';
-                errDiv.style.display = 'block';
+                showSignupStatus('Password confirmation does not match.');
                 return;
             }
-            const payload = {
-                full_name: document.getElementById('signupName').value.trim(),
-                username: document.getElementById('signupUsername').value.trim(),
-                email: document.getElementById('signupEmail').value.trim(),
-                password: password,
-                accept_terms: document.getElementById('signupTerms').checked
-            };
-            const res = await fetch('/auth/register', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                const message = (data.detail && data.detail.message) || 'Registration was rejected.';
-                errDiv.innerText = message;
-                errDiv.style.display = 'block';
+            if (!document.getElementById('signupTerms').checked) {
+                showSignupStatus('Confirm this account is for authorized access.');
                 return;
             }
-            pendingChallengeId = data.challenge_id;
-            pendingChallengeKind = 'register';
-            document.getElementById('verifyEmailHint').innerText = `CODE SENT TO ${data.email}`;
-            document.getElementById('verifyEmailCode').value = '';
-            startCodeTimer(data.expires_in || 600, 'verifyEmailTimer');
-            showAuthPanel('verifyEmailForm');
+            if (!document.getElementById('signupFaceConsent').checked) {
+                showSignupStatus('Confirm consent before capturing your face.');
+                return;
+            }
+            if (signupSamples.length !== 5) {
+                showSignupStatus('Capture all five face angles before creating the account.');
+                return;
+            }
+            const body = new FormData();
+            body.append('full_name', document.getElementById('signupName').value.trim());
+            body.append('username', document.getElementById('signupUsername').value.trim());
+            body.append('email', document.getElementById('signupEmail').value.trim());
+            body.append('password', password);
+            body.append('accept_terms', 'true');
+            body.append('consent', 'true');
+            signupSamples.forEach(sample => body.append('samples', sample, 'face.jpg'));
+            if (submit) {
+                submit.disabled = true;
+                submit.innerText = 'SENDING FACE CAPTURES...';
+            }
+            showSignupStatus('Sending the five captures to the administrator.');
+            try {
+                const res = await fetch('/auth/register/with-face', { method: 'POST', body });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const detail = data.detail;
+                    const message = (detail && detail.message) || (typeof detail === 'string' ? detail : '') || 'The face captures were not submitted. Try again.';
+                    showSignupStatus(message);
+                    return;
+                }
+                stopOperatorCamera();
+                pendingChallengeId = data.challenge_id;
+                pendingChallengeKind = 'register';
+                document.getElementById('verifyEmailHint').innerText = `CODE SENT TO ${data.email}. THE ADMINISTRATOR IS APPROVING YOUR ACCOUNT AND FACE CAPTURES.`;
+                document.getElementById('verifyEmailCode').value = '';
+                startCodeTimer(data.expires_in || 600, 'verifyEmailTimer');
+                showAuthPanel('verifyEmailForm');
+            } catch (err) {
+                showSignupStatus('The face captures could not be sent. Check the connection and try again.');
+            } finally {
+                if (submit) {
+                    submit.disabled = false;
+                    submit.innerText = 'CREATE ACCOUNT AND SUBMIT FACE';
+                }
+            }
         }
 
         async function submitEmailVerification() {
@@ -2234,8 +2522,8 @@
                 return;
             }
             if (data.status === 'pending_approval') {
-                document.getElementById('activationTitle').innerText = 'PENDING ADMIN APPROVAL';
-                document.getElementById('activationBody').innerText = 'EMAIL VERIFIED. An EvidenceGuard administrator must authorize access before login.';
+                document.getElementById('activationTitle').innerText = 'ADMINISTRATOR IS APPROVING YOUR REQUEST';
+                document.getElementById('activationBody').innerText = data.message || 'The administrator is approving your account and face captures. You can sign in after that approval.';
             } else {
                 document.getElementById('activationTitle').innerText = 'OPERATOR ACCOUNT ACTIVE';
                 document.getElementById('activationBody').innerText = 'EMAIL VERIFIED. Continue to login.';
@@ -2295,19 +2583,114 @@
             errDiv.style.display = 'block';
         }
 
-        async function openOwnFaceEnrollment() {
-            if (currentRole !== 'admin') {
-                window.alert('An administrator enrolls Face ID for an active, email-verified operator from FACE ID ENROLLMENT.');
-                return;
-            }
-            switchTab('face');
+        const SELF_PROMPTS = [
+            'LOOK FORWARD',
+            'TURN SLIGHTLY LEFT',
+            'TURN SLIGHTLY RIGHT',
+            'LOOK SLIGHTLY UP',
+            'LOOK FORWARD'
+        ];
+        const SELF_STEPS = ['FRONT', 'LEFT', 'RIGHT', 'ALT', 'FINAL'];
+        let selfEnrollSamples = [];
+        let signupSamples = [];
+        let activeFaceRequestId = null;
+
+        function faceStatusLabel(status) {
+            return {
+                not_enrolled: 'NOT ENROLLED',
+                pending: 'PENDING ADMIN REVIEW',
+                active: 'ACTIVE',
+                rejected: 'REJECTED',
+                expired: 'EXPIRED',
+                cancelled: 'CANCELLED',
+                revoked: 'REVOKED'
+            }[status] || 'NOT ENROLLED';
         }
 
-        async function removeOwnFace() {
-            const res = await fetch('/auth/face/me', { method: 'DELETE', headers: getHeaders() });
+        function renderSignupSteps() {
+            const box = document.getElementById('signupFaceSteps');
+            if (!box) return;
+            box.innerHTML = SELF_STEPS.map((label, index) => {
+                const state = index < signupSamples.length ? 'COMPLETE' : 'WAITING';
+                return `[${index + 1}] ${label.padEnd(6, ' ')} ${state}`;
+            }).join('<br>');
+        }
+
+        async function beginSignupCapture() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('signupFaceConsent').checked) {
+                errDiv.innerText = 'Confirm consent before opening the camera.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            try {
+                await startOperatorCamera(document.getElementById('signupFaceVideo'));
+                const next = signupSamples.length;
+                document.getElementById('signupFacePrompt').innerText = next >= 5
+                    ? 'FIVE CAPTURES READY'
+                    : `CAPTURE ${next + 1} / 5 · ${SELF_PROMPTS[next]}`;
+            } catch (err) {
+                errDiv.innerText = err.message || 'Camera is unavailable.';
+                errDiv.style.display = 'block';
+            }
+        }
+
+        async function captureSignupFace() {
+            const errDiv = document.getElementById('loginError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('signupFaceConsent').checked) {
+                errDiv.innerText = 'Confirm consent before capturing your face.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            if (signupSamples.length >= 5) return;
+            const video = document.getElementById('signupFaceVideo');
+            if (!video || !video.srcObject) {
+                errDiv.innerText = 'Open the camera first.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            const blob = await captureVideoFrame(video);
+            signupSamples.push(blob);
+            renderSignupSteps();
+            const next = signupSamples.length;
+            document.getElementById('signupFaceReadout').innerText = `CAPTURE ${next} / 5`;
+            document.getElementById('signupFacePrompt').innerText = next >= 5
+                ? 'FIVE CAPTURES READY. PRESS CREATE ACCOUNT AND SUBMIT FACE.'
+                : `CAPTURE ${next + 1} / 5 · ${SELF_PROMPTS[next]}`;
+            if (next >= 5) {
+                const submit = document.getElementById('signupSubmit');
+                if (submit) submit.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function renderSelfSteps() {
+            const box = document.getElementById('selfEnrollSteps');
+            if (!box) return;
+            box.innerHTML = SELF_STEPS.map((label, index) => {
+                const state = index < selfEnrollSamples.length ? 'COMPLETE' : 'WAITING';
+                return `[${index + 1}] ${label.padEnd(6, ' ')} ${state}`;
+            }).join('<br>');
+        }
+
+        async function openOwnFaceEnrollment() {
+            const panel = document.getElementById('selfEnrollPanel');
+            panel.classList.remove('hidden');
+            selfEnrollSamples = [];
+            renderSelfSteps();
+            document.getElementById('selfEnrollPrompt').innerText = 'CAPTURE 1 / 5 · LOOK FORWARD';
+            document.getElementById('selfEnrollReadout').innerText = 'CAPTURE 0 / 5';
+        }
+
+        async function cancelOwnFaceRequest() {
+            const res = await fetch('/auth/face/enrollment-cancel', { method: 'POST', headers: getHeaders() });
             const data = await res.json().catch(() => ({}));
-            window.alert(res.ok ? 'Face ID removed.' : ((data.detail && data.detail.message) || 'Face ID was not removed.'));
-            if (res.ok) loadOperatorProfile();
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'The request was not cancelled.');
+                return;
+            }
+            loadOperatorProfile();
         }
 
         async function loadOperatorProfile() {
@@ -2326,10 +2709,267 @@
                 `VERIFIED ........ ${data.email_verified ? 'YES' : 'NO'}`,
                 `ROLE ............ ${(data.role || '').toUpperCase()}`,
                 `STATUS .......... ${(data.account_status || '').toUpperCase()}`,
-                `FACE ID ......... ${data.face_enrolled ? 'ENROLLED' : 'NOT ENROLLED'}`,
                 `CREATED ......... ${data.created_at || '—'}`,
                 `LAST LOGIN ...... ${data.last_login_at || '—'}`
             ].join('\n');
+            const security = document.getElementById('faceSecurityReadout');
+            const note = document.getElementById('faceSecurityNote');
+            const action = document.getElementById('faceRequestButton');
+            const cancel = document.getElementById('faceCancelButton');
+            let face = { face_status: data.face_enrolled ? 'active' : 'not_enrolled' };
+            const statusRes = await fetch('/auth/face/enrollment-status', { headers: getHeaders() });
+            if (statusRes.ok) face = await statusRes.json();
+            const label = faceStatusLabel(face.face_status);
+            const when = face.submitted_at ? new Date(face.submitted_at).toLocaleString() : '';
+            security.innerText = `EMAIL ........... ${data.email_verified ? 'VERIFIED' : 'NOT VERIFIED'}\nFACE ID ......... ${label}${when ? `\nSUBMITTED ....... ${when}` : ''}`;
+            note.innerText = face.face_status === 'pending'
+                ? 'You will be notified after an administrator reviews your enrollment.'
+                : (face.reason || 'Face ID is used only to authenticate this operator.');
+            if (action) {
+                action.classList.toggle('hidden', face.face_status === 'pending');
+                action.innerText = face.face_status === 'active' || face.face_status === 'rejected' || face.face_status === 'expired' || face.face_status === 'revoked'
+                    ? 'REQUEST RE-ENROLLMENT'
+                    : 'REGISTER MY FACE';
+            }
+            if (cancel) cancel.classList.toggle('hidden', face.face_status !== 'pending');
+        }
+
+        function frameLooksUsable(canvas) {
+            const ctx = canvas.getContext('2d');
+            const sample = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let total = 0;
+            let spread = 0;
+            const step = Math.max(4, Math.floor(sample.length / 4000)) * 4;
+            let count = 0;
+            for (let i = 0; i < sample.length; i += step) {
+                const luma = (sample[i] + sample[i + 1] + sample[i + 2]) / 3;
+                total += luma;
+                spread += luma * luma;
+                count += 1;
+            }
+            if (!count) return false;
+            const mean = total / count;
+            const variance = spread / count - mean * mean;
+            return mean > 25 && mean < 235 && variance > 40 && canvas.width >= 160 && canvas.height >= 160;
+        }
+
+        async function startSelfEnrollCamera() {
+            const errDiv = document.getElementById('selfEnrollError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('selfEnrollConsent').checked) {
+                errDiv.innerText = 'Confirm consent before opening the camera.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            try {
+                await startOperatorCamera(document.getElementById('selfEnrollVideo'));
+                document.getElementById('selfEnrollPrompt').innerText = `CAPTURE ${selfEnrollSamples.length + 1} / 5 · ${SELF_PROMPTS[selfEnrollSamples.length]}`;
+            } catch (err) {
+                errDiv.innerText = err.message;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        async function captureSelfEnrollSample() {
+            const errDiv = document.getElementById('selfEnrollError');
+            errDiv.style.display = 'none';
+            if (!document.getElementById('selfEnrollConsent').checked) {
+                errDiv.innerText = 'Confirm consent before capturing.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            if (selfEnrollSamples.length >= 5) return;
+            const video = document.getElementById('selfEnrollVideo');
+            if (!operatorCameraStream || !video.videoWidth) {
+                errDiv.innerText = 'Start the camera and center one face first.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            const canvas = document.getElementById('faceCaptureCanvas');
+            const blob = await captureVideoFrame(video);
+            if (!frameLooksUsable(canvas)) {
+                errDiv.innerText = 'FACE NOT CLEAR. Please reposition and try again.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            selfEnrollSamples.push(blob);
+            renderSelfSteps();
+            const next = selfEnrollSamples.length;
+            document.getElementById('selfEnrollReadout').innerText = `CAPTURE ${next} / 5`;
+            if (next < 5) {
+                document.getElementById('selfEnrollPrompt').innerText = `CAPTURE ${next + 1} / 5 · ${SELF_PROMPTS[next]}`;
+                return;
+            }
+            document.getElementById('selfCaptureButton').disabled = true;
+            const body = new FormData();
+            body.append('consent', 'true');
+            selfEnrollSamples.forEach(sample => body.append('samples', sample, 'face.jpg'));
+            const res = await fetch('/auth/face/enrollment-request', { method: 'POST', headers: getHeaders(), body });
+            const data = await res.json().catch(() => ({}));
+            document.getElementById('selfCaptureButton').disabled = false;
+            if (!res.ok) {
+                selfEnrollSamples = [];
+                renderSelfSteps();
+                const code = data.detail && data.detail.code;
+                errDiv.innerText = code === 'NO_FACE_DETECTED' || code === 'MULTIPLE_FACES_DETECTED' || code === 'POOR_FACE_QUALITY' || code === 'INCONSISTENT_FACE_SAMPLES'
+                    ? 'FACE NOT CLEAR. Please reposition and try again.'
+                    : ((data.detail && data.detail.message) || 'The enrollment request was not accepted.');
+                errDiv.style.display = 'block';
+                document.getElementById('selfEnrollPrompt').innerText = 'CAPTURE 1 / 5 · LOOK FORWARD';
+                return;
+            }
+            stopOperatorCamera();
+            document.getElementById('selfEnrollPanel').classList.add('hidden');
+            loadOperatorProfile();
+        }
+
+        let reviewingFaceRequest = null;
+
+        async function loadFaceRequestQueue() {
+            const res = await fetch('/admin/face-requests', { headers: getHeaders() });
+            const rows = res.ok ? await res.json() : [];
+            const body = document.getElementById('faceRequestBody');
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="7" class="empty-state">No Face ID requests.</td></tr>';
+                return rows;
+            }
+            body.innerHTML = rows.map(row => {
+                const creating = row.account_status === 'pending_approval' || row.account_status === 'pending_email_verification';
+                return `
+                <tr>
+                    <td>${escapeHtml(row.full_name || '—')}${creating ? '<div class="mono" style="color:var(--accent-primary);">CREATING ACCOUNT</div>' : ''}</td>
+                    <td class="mono">${escapeHtml(row.username || '—')}</td>
+                    <td>${escapeHtml((row.role || '').toUpperCase())}</td>
+                    <td>${row.sample_count || 0}</td>
+                    <td class="mono">${escapeHtml(row.submitted_at || '—')}</td>
+                    <td>${escapeHtml((row.status || '').toUpperCase())}</td>
+                    <td><button type="button" class="secondary" onclick="openFaceRequestReview('${escapeHtml(row.request_id)}')">VIEW FACE CAPTURES</button></td>
+                </tr>`;
+            }).join('');
+            return rows;
+        }
+
+        async function adminHasPendingFaceRequest() {
+            const res = await fetch('/admin/face-requests', { headers: getHeaders() });
+            if (!res.ok) return false;
+            const rows = await res.json();
+            return rows.some(row => row.status === 'pending');
+        }
+
+        async function openFaceRequestReview(requestId) {
+            reviewingFaceRequest = requestId;
+            const panel = document.getElementById('faceReviewPanel');
+            const errDiv = document.getElementById('faceReviewError');
+            errDiv.style.display = 'none';
+            panel.classList.remove('hidden');
+            const res = await fetch(`/admin/face-requests/${encodeURIComponent(requestId)}`, { headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                errDiv.innerText = (data.detail && data.detail.message) || 'This request cannot be opened.';
+                errDiv.style.display = 'block';
+                return;
+            }
+            document.getElementById('faceReviewMeta').innerText = [
+                `OPERATOR ........ ${data.full_name || '—'}`,
+                `USERNAME ........ ${data.username || '—'}`,
+                `ROLE ............ ${(data.role || '').toUpperCase()}`,
+                `EMAIL ........... ${data.email || '—'}`,
+                `REQUESTED ....... ${data.submitted_at || '—'}`,
+                `ACCOUNT ......... ${(data.account_status || '').toUpperCase()}`,
+                `CONSENT ......... ${data.consent_confirmed ? 'CONFIRMED' : 'MISSING'}`,
+                `REQUEST ......... ${data.request_id}`,
+                `STATUS .......... ${(data.status || '').toUpperCase()}`
+            ].join('\n');
+            const approveButton = document.getElementById('approveFaceButton');
+            const ownRequest = (data.username || '') === (document.getElementById('operatorId').innerText || '');
+            if (approveButton) {
+                approveButton.classList.toggle('hidden', ownRequest);
+                approveButton.disabled = ownRequest;
+            }
+            if (ownRequest) {
+                errDiv.innerText = 'Another administrator must approve this Face ID request. The five images stay in this queue.';
+                errDiv.style.display = 'block';
+            }
+            document.getElementById('faceReviewQuality').innerText = [
+                'FACE COUNT ...... PASS',
+                'IMAGE QUALITY ... PASS',
+                `SAMPLES ......... ${data.sample_count || 0} / 5`
+            ].join('\n');
+            const grid = document.getElementById('faceReviewSamples');
+            grid.innerHTML = '';
+            for (const sample of data.samples || []) {
+                const card = document.createElement('div');
+                card.innerHTML = `<div class="mono" style="margin-bottom:6px;">${escapeHtml(sample.label)}</div>`;
+                const image = document.createElement('img');
+                image.alt = sample.label;
+                image.style.width = '100%';
+                image.style.background = '#050807';
+                const picture = await fetch(`/admin/face-requests/${encodeURIComponent(requestId)}/samples/${sample.sample_id}`, { headers: getHeaders() });
+                if (picture.ok) {
+                    image.src = URL.createObjectURL(await picture.blob());
+                }
+                card.appendChild(image);
+                grid.appendChild(card);
+            }
+        }
+
+        async function approveFaceRequest() {
+            const errDiv = document.getElementById('faceReviewError');
+            if (errDiv) errDiv.style.display = 'none';
+            if (!reviewingFaceRequest) {
+                if (errDiv) {
+                    errDiv.innerText = 'Open the face captures before approving.';
+                    errDiv.style.display = 'block';
+                }
+                return;
+            }
+            const button = document.getElementById('approveFaceButton');
+            const name = (document.getElementById('faceReviewMeta').innerText.match(/OPERATOR \.+ (.+)/) || [])[1] || 'this operator';
+            if (!window.confirm(`APPROVE ${name}?\n\nThis activates the account and Face ID.`)) return;
+            if (button) {
+                button.disabled = true;
+                button.innerText = 'APPROVING...';
+            }
+            try {
+                const res = await fetch(`/admin/face-requests/${encodeURIComponent(reviewingFaceRequest)}/approve`, { method: 'POST', headers: getHeaders() });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const detail = data.detail;
+                    const message = (detail && detail.message) || (typeof detail === 'string' ? detail : '') || 'Approval failed.';
+                    if (errDiv) {
+                        errDiv.innerText = message;
+                        errDiv.style.display = 'block';
+                    }
+                    return;
+                }
+                document.getElementById('faceReviewPanel').classList.add('hidden');
+                window.alert(`Face ID approved. ${data.username || name} can sign in.`);
+                loadFaceRequestQueue();
+                if (typeof loadCommandOperators === 'function') loadCommandOperators();
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.innerText = 'APPROVE FACE ID';
+                }
+            }
+        }
+
+        async function rejectFaceRequest() {
+            if (!reviewingFaceRequest) return;
+            const reason = window.prompt('Rejection reason');
+            if (!reason) return;
+            const res = await fetch(`/admin/face-requests/${encodeURIComponent(reviewingFaceRequest)}/reject`, {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'Rejection failed.');
+                return;
+            }
+            document.getElementById('faceReviewPanel').classList.add('hidden');
+            loadFaceRequestQueue();
         }
 
         async function changeOwnPassword() {
@@ -2389,8 +3029,12 @@
             }
             const loginVideo = document.getElementById('faceLoginVideo');
             const enrollVideo = document.getElementById('enrollVideo');
+            const selfVideo = document.getElementById('selfEnrollVideo');
+            const signupVideo = document.getElementById('signupFaceVideo');
             if (loginVideo) loginVideo.srcObject = null;
             if (enrollVideo) enrollVideo.srcObject = null;
+            if (selfVideo) selfVideo.srcObject = null;
+            if (signupVideo) signupVideo.srcObject = null;
         }
         window.addEventListener('beforeunload', stopOperatorCamera);
 
@@ -2477,9 +3121,11 @@
             if (faceEnrolledForLogin) {
                 title.innerText = 'FACE ID REQUIRED';
                 button.innerText = 'VERIFY FACE ID';
+                button.disabled = false;
             } else {
-                title.innerText = 'ENROLL FACE ID';
-                button.innerText = 'ENROLL AND VERIFY FACE ID';
+                title.innerText = 'FACE ID NOT ENROLLED';
+                button.innerText = 'ADMIN MUST ENROLL FACE ID';
+                button.disabled = true;
             }
             await openFaceLogin();
         }
@@ -2544,21 +3190,7 @@
             verifyButton.disabled = true;
             try {
                 if (pendingChallengeKind === 'face' && !faceEnrolledForLogin) {
-                    const samples = [];
-                    for (let index = 0; index < 5; index += 1) {
-                        document.getElementById('faceLoginPrompt').innerText = `ENROLL SAMPLE ${index + 1} OF 5`;
-                        samples.push(await captureVideoFrame(video));
-                        await new Promise(resolve => setTimeout(resolve, 350));
-                    }
-                    const enrollBody = new FormData();
-                    enrollBody.append('login_challenge_id', pendingChallengeId);
-                    samples.forEach(blob => enrollBody.append('samples', blob, 'sample.jpg'));
-                    const enrolled = await fetch('/auth/face/enroll-login', { method: 'POST', body: enrollBody });
-                    const enrolledData = await enrolled.json().catch(() => ({}));
-                    if (!enrolled.ok) {
-                        throw new Error((enrolledData.detail && enrolledData.detail.message) || 'Face ID enrollment was rejected.');
-                    }
-                    faceEnrolledForLogin = true;
+                    throw new Error('An administrator must enroll Face ID before this operator can verify.');
                 }
                 const blob = await captureVideoFrame(video);
                 const body = new FormData();
@@ -3160,6 +3792,7 @@
 
         // Handle File Ingest upload
         async function uploadVideoFile() {
+            if (currentRole !== 'admin' && currentRole !== 'investigator') return;
             const errDiv = document.getElementById('uploadError');
             errDiv.style.display = 'none';
 
@@ -3305,20 +3938,26 @@
                 let html = '';
                 data.forEach(u => {
                     const id = u.user_id;
+                    const status = u.account_status || 'active';
+                    const handle = encodeURIComponent(u.username || '');
+                    const name = encodeURIComponent(u.full_name || '');
+                    const actions = [`<button type="button" class="secondary" onclick="adminSetRole(${id})">ROLE</button>`];
+                    if (status === 'pending_approval') actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${id}, 'approve')">APPROVE</button>`);
+                    if (u.face_request_id) actions.push(`<button type="button" class="secondary" onclick="reviewSignupFace('${escapeHtml(u.face_request_id)}')">VIEW FACE CAPTURES</button>`);
+                    if (status === 'suspended') {
+                        actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${id}, 'reactivate')">REACTIVATE ACCOUNT</button>`);
+                        actions.push(`<button type="button" style="background:#5a2020;color:#ffb4b4;border:1px solid #ff6b6b;" onclick="openDeleteAccount(${id}, '${handle}', '${name}', '${u.role || ''}')">DELETE ACCOUNT</button>`);
+                    } else if (status === 'active') {
+                        actions.push(`<button type="button" class="secondary" onclick="suspendOperator(${id}, '${handle}', '${name}', '${u.role || ''}')">SUSPEND ACCOUNT</button>`);
+                    }
                     html += `
                         <tr>
                             <td>${escapeHtml(u.username)}<br><span style="color:var(--text-muted);">${escapeHtml(u.full_name || '')}</span></td>
                             <td>${escapeHtml(u.email || '—')}</td>
-                            <td>${escapeHtml(u.account_status || 'active')}</td>
+                            <td>${escapeHtml(status)}</td>
                             <td>${u.face_enrolled ? 'ENROLLED' : 'NOT ENROLLED'}</td>
                             <td><span class="badge success">${escapeHtml(u.role)}</span></td>
-                            <td>
-                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'approve')">APPROVE</button>
-                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'suspend')">SUSPEND</button>
-                                <button type="button" class="secondary" onclick="adminAccountAction(${id}, 'reactivate')">REACTIVATE</button>
-                                <button type="button" class="secondary" onclick="adminSetRole(${id})">ROLE</button>
-                                <button type="button" class="secondary" onclick="adminRemoveFace(${id})">REMOVE FACE</button>
-                            </td>
+                            <td>${actions.join(' ')}</td>
                         </tr>
                     `;
                 });
@@ -3329,6 +3968,13 @@
             }
         }
 
+        function refreshOperatorTables() {
+            if (document.getElementById('commandOperatorBody')) loadCommandOperators();
+            if (document.getElementById('usersTableBody') && !document.getElementById('viewUsers').classList.contains('hidden')) {
+                loadOperatorsDirectory();
+            }
+        }
+
         async function adminAccountAction(userId, action) {
             const res = await fetch(`/admin/users/${userId}/${action}`, {
                 method: 'POST',
@@ -3336,10 +3982,10 @@
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                window.alert((data.detail && data.detail.message) || 'That account action was rejected.');
+                window.alert((data.detail && (data.detail.message || data.detail)) || 'That account action was rejected.');
                 return;
             }
-            loadOperatorsDirectory();
+            refreshOperatorTables();
         }
 
         async function adminRemoveFace(userId) {
@@ -3349,23 +3995,30 @@
                 window.alert((data.detail && data.detail.message) || 'Face ID was not removed.');
                 return;
             }
-            loadOperatorsDirectory();
+            refreshOperatorTables();
         }
 
         async function adminSetRole(userId) {
             const role = window.prompt('New role: viewer, analyst, investigator, or admin');
             if (!role) return;
+            const nextRole = role.trim().toLowerCase();
+            let confirmRole = false;
+            if (nextRole === 'admin') {
+                const typed = window.prompt('PROMOTE TO ADMIN? This grants full EvidenceGuard administrative control. Type ADMIN to confirm.');
+                if (typed !== 'ADMIN') return;
+                confirmRole = true;
+            }
             const res = await fetch(`/admin/users/${userId}/role`, {
                 method: 'PATCH',
                 headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ role: role.trim() })
+                body: JSON.stringify({ role: nextRole, confirm: confirmRole })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 window.alert((data.detail && data.detail.message) || 'Role was not changed.');
                 return;
             }
-            loadOperatorsDirectory();
+            refreshOperatorTables();
         }
 
         async function registerOperator() {
@@ -3561,6 +4214,12 @@
             const modal = document.getElementById('clipModal');
             modal.style.display = 'flex';
             
+            activeVideoId = videoId;
+            activeVideoTranscripts = [];
+            activeClipStart = start;
+            activeClipEnd = end;
+            frameSamples = [];
+            secondSummaries = [];
             activeClipMeta = { videoId, start, end, targetTime, cameraId: camera_id };
             
             document.getElementById('modalCameraId').innerText = `CAMERA: ${camera_id.toUpperCase()}`;
@@ -3610,6 +4269,7 @@
 
                 // Fetch Subtitles Transcript
                 await fetchTranscriptsForClip(videoId, start, end);
+                requestTimelineSummary();
             } catch (err) {
                 videoErrorText.innerText = `SECURE INGEST ERROR: ${err.message}`;
                 videoErrorOverlay.style.display = 'flex';
@@ -3641,6 +4301,7 @@
                 const pct = (videoPlayer.currentTime / activeVideoDuration) * 100;
                 videoSeek.value = pct;
                 playerTimeDisplay.innerText = `${formatMMSS(videoPlayer.currentTime)} / ${formatMMSS(activeVideoDuration)}`;
+                document.getElementById('modalTimestamp').innerText = `TIME OFFSET: ${formatMMSS(absolutePlayerTime())}`;
             }
 
             // Sync transcription overlay
@@ -3661,6 +4322,60 @@
                 videoPlayer.currentTime = targetTime;
             }
         });
+
+        videoPlayer.addEventListener('seeked', () => renderCurrentSecond());
+
+        function absolutePlayerTime() {
+            return (activeClipStart || 0) + (videoPlayer.currentTime || 0);
+        }
+
+        function currentSecondIndex() {
+            if (!secondSummaries.length) return -1;
+            const now = Math.floor(absolutePlayerTime() + 0.001);
+            let index = secondSummaries.findIndex(row => row.time === now);
+            if (index >= 0) return index;
+            let best = 0;
+            let dist = Infinity;
+            secondSummaries.forEach((row, i) => {
+                const gap = Math.abs(row.time - now);
+                if (gap < dist) {
+                    dist = gap;
+                    best = i;
+                }
+            });
+            return best;
+        }
+
+        function renderCurrentSecond() {
+            const box = document.getElementById('frameSummary');
+            const index = currentSecondIndex();
+            document.querySelectorAll('.second-row').forEach(row => row.classList.remove('active'));
+            if (!box) return;
+            if (index < 0) {
+                box.innerText = 'No second-by-second summary for this clip yet.';
+                return;
+            }
+            const row = secondSummaries[index];
+            box.innerHTML = `
+                <div class="chunk-time">${formatMMSS(row.time)} · second ${index + 1} of ${secondSummaries.length}</div>
+                <div>${escapeHtml(row.text)}</div>`;
+            const marker = document.getElementById(`second-${row.time}`);
+            if (marker) {
+                marker.classList.add('active');
+                marker.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function stepSecond(delta) {
+            if (!secondSummaries.length || !activeVideoDuration) return;
+            const index = Math.max(0, Math.min(secondSummaries.length - 1, currentSecondIndex() + delta));
+            const row = secondSummaries[index];
+            videoPlayer.pause();
+            playerPlayBtn.innerText = 'PLAY';
+            const relative = row.time - (activeClipStart || 0);
+            videoPlayer.currentTime = Math.max(0, Math.min(activeVideoDuration, relative));
+            renderCurrentSecond();
+        }
 
         function togglePlayPause() {
             if (videoPlayer.paused) {
@@ -3715,6 +4430,34 @@
 
         // ------------------ TIMELINE SUMMARIZATION FLOW ------------------
 
+        function pipelineMark(status) {
+            if (status === 'complete' || status === 'no_speech') return 'COMPLETE';
+            if (status === 'not_applicable') return 'NO AUDIO';
+            if (status === 'failed') return 'FAILED';
+            if (status === 'running') return 'RUNNING';
+            return 'PENDING';
+        }
+
+        async function loadAiPipelineStatus(videoId) {
+            const box = document.getElementById('aiPipelineStatus');
+            if (!box) return;
+            const res = await fetch(`/videos/${videoId}/ai-status`, { headers: getHeaders() });
+            if (!res.ok) {
+                box.innerText = 'AI pipeline status is unavailable.';
+                return;
+            }
+            const data = await res.json();
+            const yolo = data.yolo || {};
+            const whisper = data.whisper || {};
+            const clip = data.clip || {};
+            box.innerText = [
+                'AI PIPELINE',
+                `YOLO ${pipelineMark(yolo.status)} — ${yolo.detections || 0} detections across sampled frames`,
+                `WHISPER ${pipelineMark(whisper.status)} — ${whisper.segments || 0} transcript segments`,
+                `CLIP ${pipelineMark(clip.status)} — ${clip.vectors || 0} embeddings`
+            ].join('\n');
+        }
+
         async function requestTimelineSummary() {
             if (!activeVideoId) return;
 
@@ -3742,28 +4485,93 @@
                 const data = await res.json();
 
                 loading.classList.add('hidden');
-                
-                document.getElementById('summarizerText').innerHTML = `<strong>Synthesized Narrative:</strong><br>${escapeHtml(data.summary)}`;
+
+                const windowStart = activeClipStart || 0;
+                const windowEnd = activeClipEnd > windowStart ? activeClipEnd : windowStart + (activeVideoDuration || 1e9);
+                const moments = [];
+                (data.chunks || []).forEach(chunk => {
+                    (chunk.moments || []).forEach(moment => moments.push(moment));
+                });
+                moments.sort((a, b) => a.time - b.time);
+                const inClip = moments.filter(moment => moment.time >= windowStart - 0.05 && moment.time <= windowEnd + 0.05);
+                frameSamples = inClip.length ? inClip : moments;
+                const bySecond = new Map();
+                frameSamples.forEach(moment => {
+                    const sec = Math.floor(moment.time + 0.001);
+                    const labels = (moment.labels || []).map(item => item.count > 1 ? `${item.label} ×${item.count}` : item.label);
+                    if (!bySecond.has(sec)) bySecond.set(sec, []);
+                    labels.forEach(label => {
+                        if (!bySecond.get(sec).includes(label)) bySecond.get(sec).push(label);
+                    });
+                });
+                const firstSecond = frameSamples.length ? Math.floor(frameSamples[0].time + 0.001) : Math.floor(windowStart);
+                const lastSecond = frameSamples.length ? Math.floor(frameSamples[frameSamples.length - 1].time + 0.001) : firstSecond;
+                secondSummaries = [];
+                for (let sec = firstSecond; sec <= lastSecond; sec++) {
+                    const labels = bySecond.get(sec) || [];
+                    const place = (frameSamples.find(moment => Math.floor(moment.time + 0.001) === sec) || {}).place;
+                    const text = place
+                        ? place
+                        : (labels.length === 0
+                            ? 'No objects detected in this second.'
+                            : (labels.length === 1 ? `${labels[0]} is visible.` : `${labels.join(', ')} are visible.`));
+                    secondSummaries.push({ time: sec, text });
+                }
+                renderCurrentSecond();
+
+                const speech = (data.chunks || []).map(chunk => chunk.transcript).filter(Boolean).join(' ');
+                const speechLine = speech
+                    ? `"${speech}"`
+                    : (data.speech_state || 'No speech transcript available.');
+                const segments = (data.segments || []).filter(segment => (
+                    segment.end >= windowStart - 0.05 && segment.start <= windowEnd + 0.05
+                ));
+                const segmentHtml = segments.map(segment => `
+                    <div class="chunk-item" onclick="seekPlayerToOffset(${segment.start})">
+                        <div class="chunk-time">${formatMMSS(segment.start)} – ${formatMMSS(segment.end)}</div>
+                        <div class="chunk-text">${escapeHtml(segment.text)}</div>
+                    </div>`).join('');
+                const story = secondSummaries.map(row => `
+                    <div class="chunk-item second-row" id="second-${row.time}" onclick="seekPlayerToOffset(${row.time})">
+                        <div class="chunk-time">${formatMMSS(row.time)}</div>
+                        <div class="chunk-text">${escapeHtml(row.text)}</div>
+                    </div>`).join('');
+                const briefBlock = data.brief
+                    ? `<strong>Brief summary</strong><p>${escapeHtml(data.brief)}</p><p class="chunk-text">Written by ${escapeHtml(data.brief_source || 'an external model')} from the detection timeline only.</p>`
+                    : (data.brief_status === 'not_configured'
+                        ? `<p class="chunk-text">A brief model summary stays off until ANTHROPIC_API_KEY or OPENAI_API_KEY is set. The timeline below is still produced on this machine.</p>`
+                        : '');
+                document.getElementById('summarizerText').innerHTML = `
+                    ${briefBlock}
+                    <strong>Timeline intervals</strong>
+                    <div style="margin-top:8px;">${segmentHtml || '<p>No interval summary for this clip.</p>'}</div>
+                    <strong>Second by second</strong>
+                    <div style="margin-top:8px;">${story || '<p>No indexed seconds for this clip.</p>'}</div>
+                    <p class="chunk-text">Each line is one second. YOLO reports objects in that second. It does not guess actions. CLIP searches similar pictures and does not write these lines.</p>
+                    <strong>Speech — Whisper</strong>
+                    <p class="chunk-text">${escapeHtml(speechLine)}</p>`;
+                renderCurrentSecond();
+                loadAiPipelineStatus(activeVideoId);
 
                 const chunksContainer = document.getElementById('summarizerChunks');
-                chunksContainer.innerHTML = '';
-
-                let chunksHtml = '';
-                data.chunks.forEach(chunk => {
-                    let tagsHtml = '';
-                    if (chunk.objects && chunk.objects.length > 0) {
-                        chunk.objects.forEach(obj => {
-                            tagsHtml += `<span class="chunk-tag">${escapeHtml(obj.label)} (${obj.count})</span>`;
-                        });
-                    }
-
+                const tracks = data.tracks || [];
+                const duration = Math.max(1, ...tracks.flatMap(track => track.spans.map(span => span.end)));
+                const colors = ['#34d399', '#fbbf24', '#93c5fd', '#f9a8d4', '#fdba74', '#6ee7b7'];
+                let chunksHtml = '<p class="chunk-text">Each bar is when that object was in the sampled frames. Click a bar to jump there.</p>';
+                if (!tracks.length) {
+                    chunksHtml += '<div class="chunk-text">No objects detected.</div>';
+                }
+                tracks.forEach((track, index) => {
+                    const bars = track.spans.map(span => {
+                        const left = (span.start / duration) * 100;
+                        const width = Math.max(((span.end - span.start) / duration) * 100, 2.5);
+                        return `<button class="track-bar" style="left:${left}%;width:${width}%;background:${colors[index % colors.length]}" onclick="seekPlayerToOffset(${span.start})" title="${formatMMSS(span.start)} – ${formatMMSS(span.end)}"></button>`;
+                    }).join('');
                     chunksHtml += `
-                        <div class="chunk-item" onclick="seekPlayerToOffset(${chunk.start})">
-                            <div class="chunk-time">${formatMMSS(chunk.start)} - ${formatMMSS(chunk.end)}</div>
-                            ${chunk.transcript ? `<div class="chunk-text">"${escapeHtml(chunk.transcript)}"</div>` : ''}
-                            ${tagsHtml ? `<div class="chunk-tags">${tagsHtml}</div>` : '<div style="font-size:9px; color:#555;">[No objects detected]</div>'}
-                        </div>
-                    `;
+                        <div class="track-row">
+                            <div class="track-name">${escapeHtml(track.label)}</div>
+                            <div class="track-rail">${bars}</div>
+                        </div>`;
                 });
                 chunksContainer.innerHTML = chunksHtml;
 
@@ -3778,11 +4586,296 @@
         // Interactive timeline chunk click seek
         function seekPlayerToOffset(secs) {
             const relativeSecs = secs - activeClipStart;
+            videoPlayer.pause();
+            playerPlayBtn.innerText = 'PLAY';
             videoPlayer.currentTime = Math.max(0, Math.min(activeVideoDuration, relativeSecs));
-            if (videoPlayer.paused) {
-                videoPlayer.play();
-                playerPlayBtn.innerText = 'PAUSE';
+            renderCurrentSecond();
+        }
+
+        function showCommandSection(name, options) {
+            ['operators', 'cameras', 'faces', 'database', 'audit'].forEach(section => {
+                document.getElementById('command' + section.charAt(0).toUpperCase() + section.slice(1)).classList.toggle('hidden', section !== name);
+            });
+            if (options && options.skipLoad) return;
+            if (name === 'cameras') loadCommandCameras();
+            if (name === 'database') loadCommandDatabase();
+            if (name === 'audit') loadCommandAudit();
+            if (name === 'operators') loadCommandOperators();
+            if (name === 'faces') loadFaceRequestQueue();
+        }
+
+        async function loadAdminCenter() {
+            if (currentRole !== 'admin') return;
+            const res = await fetch('/admin/overview', { headers: getHeaders() });
+            if (!res.ok) return;
+            const data = await res.json();
+            const pendingFaces = data.pending_face_requests || 0;
+            document.getElementById('commandStats').innerHTML = [
+                ['OPERATORS', data.operators_active + ' ACTIVE'],
+                ['CAMERAS', data.cameras + ' REGISTERED'],
+                ['FACE ID', data.face_profiles + ' ENROLLED'],
+                ['FACE REQUESTS', pendingFaces + ' PENDING']
+            ].map(([label, value]) => `<div style="border:1px solid var(--border-color); padding:12px;"><div style="color:var(--text-secondary);">${label}</div><div style="color:var(--accent-primary); font-size:18px;">${value}</div></div>`).join('');
+            const faceButton = document.getElementById('faceRequestNav');
+            if (faceButton) faceButton.textContent = pendingFaces ? `FACE ID REQUESTS (${pendingFaces})` : 'FACE ID REQUESTS';
+            const nav = document.getElementById('navCommand');
+            if (nav) nav.textContent = pendingFaces ? `ADMIN CONTROL (${pendingFaces})` : 'ADMIN CONTROL';
+            const linked = sessionStorage.getItem('pendingFaceRequest');
+            if (linked) sessionStorage.removeItem('pendingFaceRequest');
+            if (pendingFaces || linked) {
+                showCommandSection('faces', { skipLoad: true });
+                const rows = await loadFaceRequestQueue();
+                const match = (rows || []).find(row => row.request_id === linked)
+                    || (rows || []).find(row => row.status === 'pending');
+                if (match) await openFaceRequestReview(match.request_id);
+                return;
             }
+            showCommandSection('operators');
+        }
+
+        let operatorStatusFilter = 'all';
+        let pendingDeleteUser = null;
+
+        function setOperatorFilter(status) {
+            operatorStatusFilter = status;
+            const history = document.getElementById('deletionHistory');
+            if (history) history.classList.add('hidden');
+            loadCommandOperators();
+        }
+
+        function operatorMatchesFilter(status) {
+            if (operatorStatusFilter === 'all') return true;
+            if (operatorStatusFilter === 'pending') return status === 'pending_approval' || status === 'pending_email_verification';
+            if (operatorStatusFilter === 'suspended') return status === 'suspended' || status === 'disabled';
+            return status === 'active';
+        }
+
+        function suspendOperator(userId, username, fullName, role) {
+            const name = decodeURIComponent(fullName || '');
+            const handle = decodeURIComponent(username || '');
+            const confirmed = window.confirm(
+                `SUSPEND OPERATOR?\n\nOperator:\n${name || handle}\n\nUsername:\n${handle}\n\nRole:\n${(role || '').toUpperCase()}\n\nSuspension immediately blocks password login, email login, Face ID, OTP, and new sessions. Account data stays stored until an administrator deletes it.`
+            );
+            if (!confirmed) return;
+            adminAccountAction(userId, 'suspend');
+        }
+
+        function openDeleteAccount(userId, username, fullName, role) {
+            pendingDeleteUser = {
+                id: userId,
+                username: decodeURIComponent(username || ''),
+                fullName: decodeURIComponent(fullName || ''),
+                role: role || ''
+            };
+            const modal = document.getElementById('deleteAccountModal');
+            document.getElementById('deleteAccountCopy').innerText = `${pendingDeleteUser.fullName || pendingDeleteUser.username}\n${pendingDeleteUser.username}\n${pendingDeleteUser.role.toUpperCase()}\n\nType DELETE ${pendingDeleteUser.username}`;
+            document.getElementById('deleteConfirmInput').value = '';
+            modal.classList.remove('hidden');
+        }
+
+        function closeDeleteAccount() {
+            pendingDeleteUser = null;
+            document.getElementById('deleteAccountModal').classList.add('hidden');
+        }
+
+        async function confirmDeleteAccount() {
+            if (!pendingDeleteUser) return;
+            const phrase = document.getElementById('deleteConfirmInput').value;
+            const res = await fetch(`/admin/users/${pendingDeleteUser.id}`, {
+                method: 'DELETE',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmation: phrase })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || 'The account was not deleted.');
+                return;
+            }
+            closeDeleteAccount();
+            refreshOperatorTables();
+            loadCommandOperators();
+        }
+
+        async function loadDeletionHistory() {
+            const panel = document.getElementById('deletionHistory');
+            const res = await fetch('/admin/deleted-accounts', { headers: getHeaders() });
+            const rows = res.ok ? await res.json() : [];
+            panel.classList.remove('hidden');
+            if (!rows.length) {
+                panel.innerHTML = 'No deleted operator records.';
+                return;
+            }
+            panel.innerHTML = rows.map(row => `<div class="mono" style="margin-bottom:8px;">DELETED ${escapeHtml(row.deleted_at || '')} · ROLE ${escapeHtml((row.original_role || '').toUpperCase())} · BY ${escapeHtml(row.deleted_by || '—')}${row.superseded ? ' · NEW ACCOUNT CREATED' : ''}</div>`).join('');
+        }
+
+        async function loadCommandOperators() {
+            const res = await fetch('/admin/users', { headers: getHeaders() });
+            const rows = (res.ok ? await res.json() : []).filter(user => operatorMatchesFilter(user.account_status || 'active'));
+            document.getElementById('commandOperatorBody').innerHTML = rows.map(user => {
+                const status = user.account_status || 'active';
+                const handle = encodeURIComponent(user.username || '');
+                const name = encodeURIComponent(user.full_name || '');
+                const actions = [
+                    `<button type="button" class="secondary" onclick="adminSetRole(${user.user_id})">CHANGE ROLE</button>`,
+                    `<button type="button" class="secondary" onclick="openFaceForOperator(${user.user_id})">FACE ID</button>`
+                ];
+                if (user.face_request_id) {
+                    actions.push(`<button type="button" class="secondary" onclick="reviewSignupFace('${escapeHtml(user.face_request_id)}')">VIEW FACE CAPTURES</button>`);
+                }
+                if (status === 'pending_approval') {
+                    actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${user.user_id}, 'approve')">APPROVE</button>`);
+                }
+                if (status === 'suspended' || status === 'disabled') {
+                    actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${user.user_id}, 'reactivate')">REACTIVATE ACCOUNT</button>`);
+                    if (status === 'suspended') {
+                        actions.push(`<button type="button" style="background:#5a2020;color:#ffb4b4;border:1px solid #ff6b6b;" onclick="openDeleteAccount(${user.user_id}, '${handle}', '${name}', '${user.role || ''}')">DELETE ACCOUNT</button>`);
+                    }
+                } else if (status === 'active') {
+                    actions.push(`<button type="button" class="secondary" onclick="suspendOperator(${user.user_id}, '${handle}', '${name}', '${user.role || ''}')">SUSPEND ACCOUNT</button>`);
+                }
+                return `
+                <tr>
+                    <td>${escapeHtml(user.full_name || '')}</td>
+                    <td class="mono">${escapeHtml(user.username)}</td>
+                    <td class="mono">${escapeHtml(user.email || '')}</td>
+                    <td>${escapeHtml((user.role || '').toUpperCase())}</td>
+                    <td>${escapeHtml(status.toUpperCase())}</td>
+                    <td>${user.email_verified ? 'VERIFIED' : 'UNVERIFIED'}</td>
+                    <td>${user.face_request_id ? 'CAPTURES PENDING' : (user.face_enrolled ? 'ENROLLED' : 'NONE')}</td>
+                    <td style="white-space:nowrap;">${actions.join(' ')}</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="8">No operators</td></tr>';
+        }
+
+        async function reviewSignupFace(requestId) {
+            switchTab('command');
+            showCommandSection('faces', { skipLoad: true });
+            await loadFaceRequestQueue();
+            await openFaceRequestReview(requestId);
+        }
+
+        async function openFaceForOperator(userId) {
+            switchTab('face');
+            await loadEnrollmentDirectory();
+            const select = document.getElementById('enrollUser');
+            if (select) select.value = String(userId);
+            if (typeof showEnrollmentTarget === 'function') showEnrollmentTarget();
+        }
+
+        async function registerCamera() {
+            const err = document.getElementById('cameraError');
+            err.style.display = 'none';
+            const res = await fetch('/admin/cameras', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    camera_id: document.getElementById('newCameraId').value,
+                    name: document.getElementById('newCameraName').value,
+                    description: document.getElementById('newCameraDescription').value,
+                    location_label: document.getElementById('newCameraLocation').value
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                err.innerText = (data.detail && data.detail.message) || 'Camera was not registered.';
+                err.style.display = 'block';
+                return;
+            }
+            document.getElementById('cameraForm').reset();
+            loadCommandCameras();
+            loadAdminCenter();
+        }
+
+        async function loadCommandCameras() {
+            const res = await fetch('/admin/cameras', { headers: getHeaders() });
+            const rows = res.ok ? await res.json() : [];
+            document.getElementById('commandCameraBody').innerHTML = rows.map(camera => `
+                <tr>
+                    <td class="mono">${escapeHtml(camera.camera_id)}</td>
+                    <td>${escapeHtml(camera.name)}</td>
+                    <td>${escapeHtml((camera.status || '').toUpperCase())}</td>
+                    <td class="mono">${camera.videos}</td>
+                    <td>
+                        <button type="button" class="secondary" onclick="editCamera('${escapeHtml(camera.camera_id)}')">EDIT</button>
+                        <button type="button" class="secondary" onclick="deactivateCamera('${escapeHtml(camera.camera_id)}')">DISABLE</button>
+                        <button type="button" class="secondary" onclick="deleteCameraRecord('${escapeHtml(camera.camera_id)}')">DELETE</button>
+                        <button type="button" class="secondary" onclick="deleteCameraEvidence('${escapeHtml(camera.camera_id)}', ${camera.videos})">DELETE EVIDENCE</button>
+                    </td>
+                </tr>`).join('') || '<tr><td colspan="5">No cameras registered</td></tr>';
+        }
+
+        async function editCamera(cameraId) {
+            const name = window.prompt('Display name for ' + cameraId);
+            if (!name) return;
+            await fetch('/admin/cameras/' + encodeURIComponent(cameraId), {
+                method: 'PATCH',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            loadCommandCameras();
+        }
+
+        async function deactivateCamera(cameraId) {
+            await fetch('/admin/cameras/' + encodeURIComponent(cameraId) + '/deactivate', { method: 'POST', headers: getHeaders() });
+            loadCommandCameras();
+        }
+
+        async function deleteCameraRecord(cameraId) {
+            const typed = window.prompt('DELETE CAMERA RECORD. Evidence stays. Type ' + cameraId);
+            if (typed !== cameraId) return;
+            await fetch('/admin/cameras/' + encodeURIComponent(cameraId) + '?confirmation=' + encodeURIComponent(typed), { method: 'DELETE', headers: getHeaders() });
+            loadCommandCameras();
+        }
+
+        async function deleteCameraEvidence(cameraId, videos) {
+            const phrase = 'DELETE ' + cameraId;
+            const typed = window.prompt('DELETE CAMERA EVIDENCE. This permanently removes ' + videos + ' videos and their detections, transcripts, and vectors for ' + cameraId + '. Type ' + phrase);
+            if (typed !== phrase) return;
+            const res = await fetch('/admin/cameras/' + encodeURIComponent(cameraId) + '/evidence?confirmation=' + encodeURIComponent(typed), { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) window.alert((data.detail && data.detail.message) || 'Evidence cleanup failed.');
+            loadCommandCameras();
+        }
+
+        async function loadCommandDatabase() {
+            const res = await fetch('/admin/overview', { headers: getHeaders() });
+            if (!res.ok) return;
+            const data = await res.json();
+            document.getElementById('commandDatabaseBody').innerHTML = `
+                <div>NEON POSTGRES ${escapeHtml(String(data.postgres || '').toUpperCase())}</div>
+                <div>QDRANT ${escapeHtml(String(data.qdrant || '').toUpperCase())}</div>
+                <div>REDIS ${escapeHtml(String(data.redis || '').toUpperCase())}</div>
+                <div style="margin-top:12px;">OPERATOR RECORDS ${data.operators}</div>
+                <div>FACE PROFILES ${data.face_profiles}</div>
+                <div>CAMERAS ${data.cameras}</div>
+                <div>VIDEOS ${data.videos}</div>
+                <div>VECTOR RECORDS ${data.vector_records === null ? '—' : data.vector_records}</div>`;
+        }
+
+        async function cleanupExpiredAuth() {
+            if (!window.confirm('Delete expired login and email verification challenges?')) return;
+            const res = await fetch('/admin/cleanup/auth-challenges', { method: 'POST', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            window.alert(res.ok ? `Removed ${data.login_challenges || 0} login and ${data.email_challenges || 0} email challenges.` : 'Cleanup failed.');
+        }
+
+        async function loadCommandAudit() {
+            const params = new URLSearchParams();
+            const action = document.getElementById('auditActionFilter').value.trim();
+            const operator = document.getElementById('auditOperatorFilter').value.trim();
+            const camera = document.getElementById('auditCameraFilter').value.trim();
+            if (action) params.set('action', action);
+            if (operator) params.set('operator', operator);
+            if (camera) params.set('camera', camera);
+            const res = await fetch('/admin/audit?' + params.toString(), { headers: getHeaders() });
+            const rows = res.ok ? await res.json() : [];
+            document.getElementById('commandAuditBody').innerHTML = rows.map(row => `
+                <tr>
+                    <td class="mono">${escapeHtml(row.time || '')}</td>
+                    <td class="mono">${escapeHtml(row.admin || '')}</td>
+                    <td>${escapeHtml(row.action || '')}</td>
+                    <td>${escapeHtml(row.detail || '')}</td>
+                </tr>`).join('') || '<tr><td colspan="4">No audit records</td></tr>';
         }
 
         function clipRefFromCard(card) {

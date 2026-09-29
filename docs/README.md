@@ -20,6 +20,7 @@ Guides for the v0.4 evidence-search platform and the planned KSP intelligence la
 | Look up a term | [Glossary](glossary.md) |
 | Enroll an operator Face ID | [Facial authentication](face-auth.md) |
 | Create an operator account | [Operator accounts](accounts.md) |
+| Manage operators, cameras, and Face ID | [Admin control center](admin.md) |
 | Propose a change | [Contributing](contributing.md) |
 
 ## Product in one paragraph

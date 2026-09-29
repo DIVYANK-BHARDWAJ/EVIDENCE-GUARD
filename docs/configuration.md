@@ -37,6 +37,12 @@ Face authentication is a separate login option for consenting enrolled operators
 | `FACE_LIVENESS_ENABLED` | `false` | When `true`, login also requires a head-turn challenge. This is not spoof detection |
 | `FACE_EMBEDDING_ENCRYPTION_KEY` | unset | Optional Fernet key for templates at rest. Do not commit a real key |
 | `TORCH_HOME` | container `/models` | FaceNet weight cache, shared with the model volume |
+| `PUBLIC_APP_URL` | `http://127.0.0.1:8000` | Base URL used in the admin Face ID review link |
+| `FACE_ENROLLMENT_ADMIN_NOTIFICATION_ENABLED` | `true` | Send the Brevo review notice. The mail has no photographs |
+| `FACE_ENROLLMENT_REQUEST_TTL_HOURS` | `24` | Pending request lifetime. Expired images are deleted |
+| `FACE_ENROLLMENT_MAX_IMAGE_MB` | `5` | Maximum size of one enrollment capture |
+| `FACE_ENROLLMENT_REQUIRED_SAMPLES` | `5` | Enrollment always requires five captures |
+| `FACE_ENROLLMENT_ADMIN_EMAIL` | unset | Comma-separated review recipients. Empty uses active admin accounts |
 
 ## Ingestion and models
 

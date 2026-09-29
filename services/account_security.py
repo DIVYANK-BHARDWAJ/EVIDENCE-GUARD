@@ -126,7 +126,8 @@ def block_message(code: str) -> str:
     return {
         "EMAIL_NOT_VERIFIED": "Verify this operator email before signing in.",
         "ACCOUNT_PENDING_APPROVAL": "An administrator must approve this operator before sign-in.",
-        "ACCOUNT_SUSPENDED": "This operator account is suspended.",
+        "ACCOUNT_SUSPENDED": "This operator account has been suspended by an administrator. Contact an EvidenceGuard administrator.",
+        "ACCOUNT_DELETED": "This operator account was permanently removed. Create a new account to regain access.",
         "ACCOUNT_DISABLED": "This operator account is disabled.",
     }.get(code, "This operator account cannot sign in.")
 

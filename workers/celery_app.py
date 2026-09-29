@@ -6,7 +6,7 @@ celery_app = Celery(
     "ctrlf_workers",
     broker=redis_url,
     backend=redis_url,
-    include=["workers.vision_tasks", "workers.audio_tasks"],
+    include=["workers.vision_tasks", "workers.audio_tasks", "workers.face_cleanup"],
 )
 
 celery_app.conf.task_routes = {

@@ -11,6 +11,8 @@ env/
 
 # Runtime data (uploaded videos, generated clips, model cache)
 uploads/
+private/
+debug/
 models/
 
 # Local env / secrets

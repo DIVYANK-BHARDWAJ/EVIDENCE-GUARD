@@ -158,6 +158,7 @@ async def enroll_face(
     user_id: int = Form(...),
     consent: str = Form(...),
     samples: list[UploadFile] = File(...),
+    replace: str = Form("false"),
     admin: User = Depends(require_role("admin")),
     db: Session = Depends(get_db),
 ):
@@ -175,12 +176,9 @@ async def enroll_face(
     blocked = account_block_code(user)
     if blocked:
         raise HTTPException(status_code=403, detail={"code": blocked, "message": block_message(blocked)})
-    existing = (
-        db.query(FaceProfile)
-        .filter(FaceProfile.user_id == user.id, FaceProfile.is_active.is_(True))
-        .first()
-    )
-    if existing is not None:
+    replacing = str(replace).strip().lower() in {"1", "true", "yes", "on"}
+    existing = db.query(FaceProfile).filter(FaceProfile.user_id == user.id).first()
+    if existing is not None and existing.is_active and not replacing:
         raise HTTPException(
             status_code=409,
             detail={"code": "FACE_ALREADY_ENROLLED", "message": "This operator already has an active Face ID"},
@@ -222,99 +220,65 @@ async def enroll_face(
             status_code=500,
             detail={"code": "FACE_MODEL_UNAVAILABLE", "message": "Face model is unavailable"},
         ) from exc
-    profile = FaceProfile(
-        user_id=user.id,
-        embedding=sealed,
-        embedding_dimension=int(meta["embedding_dimension"]),
-        model_name=str(meta["model_name"]),
-        model_version=str(meta["model_version"]),
-        detector_name=str(meta["detector_name"]),
-        is_active=True,
-        enrollment_sample_count=ENROLLMENT_SAMPLES,
-        encrypted=encrypted,
-    )
-    db.add(profile)
+    from datetime import datetime
+
+    was_active = existing is not None and existing.is_active
+    if existing is None:
+        profile = FaceProfile(
+            user_id=user.id,
+            embedding=sealed,
+            embedding_dimension=int(meta["embedding_dimension"]),
+            model_name=str(meta["model_name"]),
+            model_version=str(meta["model_version"]),
+            detector_name=str(meta["detector_name"]),
+            is_active=True,
+            enrollment_sample_count=ENROLLMENT_SAMPLES,
+            encrypted=encrypted,
+            enrolled_by_admin_id=admin.id,
+        )
+        db.add(profile)
+    else:
+        profile = existing
+        profile.embedding = sealed
+        profile.embedding_dimension = int(meta["embedding_dimension"])
+        profile.model_name = str(meta["model_name"])
+        profile.model_version = str(meta["model_version"])
+        profile.detector_name = str(meta["detector_name"])
+        profile.is_active = True
+        profile.enrollment_sample_count = ENROLLMENT_SAMPLES
+        profile.encrypted = encrypted
+        profile.enrolled_by_admin_id = admin.id
+        profile.updated_at = datetime.utcnow()
     db.commit()
-    log_action(db, admin.username, "face_enrollment", f"enrolled {user.username} samples={ENROLLMENT_SAMPLES}")
+    if was_active:
+        log_action(db, admin.username, "face_replaced", f"{user.username} samples={ENROLLMENT_SAMPLES}")
+    else:
+        log_action(db, admin.username, "face_enrolled", f"{user.username} samples={ENROLLMENT_SAMPLES}")
+        log_action(db, admin.username, "face_enrollment", f"enrolled {user.username} samples={ENROLLMENT_SAMPLES}")
     return {
         "success": True,
         "username": user.username,
         "enrolled": True,
+        "replaced": was_active,
         "samples_processed": ENROLLMENT_SAMPLES,
     }
 
 
 @router.post("/enroll-login")
-async def enroll_for_login(
-    login_challenge_id: str = Form(...),
-    samples: list[UploadFile] = File(...),
-    db: Session = Depends(get_db),
-):
-    """Enroll the operator who just passed the email code. This does not issue a session token."""
-    from services.account_security import ready_face_challenge
-
-    _require_enabled()
-    _row, user = ready_face_challenge(db, login_challenge_id)
-    existing = (
-        db.query(FaceProfile)
-        .filter(FaceProfile.user_id == user.id, FaceProfile.is_active.is_(True))
-        .first()
+async def enroll_for_login():
+    """Operators cannot enroll themselves. An administrator enrolls Face ID."""
+    raise HTTPException(
+        status_code=403,
+        detail={"code": "ADMIN_REQUIRED", "message": "An administrator enrolls operator Face ID."},
     )
-    if existing is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={"code": "FACE_ALREADY_ENROLLED", "message": "Face ID is already enrolled. Verify your face to continue."},
-        )
-    if len(samples) != ENROLLMENT_SAMPLES:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "INVALID_IMAGE", "message": f"Enrollment requires exactly {ENROLLMENT_SAMPLES} samples"},
-        )
-    service = get_face_service()
-    vectors = []
-    for index, sample in enumerate(samples):
-        data = await _read_image(sample, sample_index=index)
-        try:
-            vectors.append(service.extract_embedding(data, sample_index=index))
-        except FaceAuthError as exc:
-            raise _http_error(exc) from exc
-        finally:
-            del data
-    meta = service.model_metadata()
-    dimension = int(meta["embedding_dimension"])
-    stacked = np.stack(vectors).astype(np.float32)
-    if stacked.shape != (ENROLLMENT_SAMPLES, dimension):
-        raise HTTPException(status_code=500, detail={"code": "FACE_MODEL_UNAVAILABLE", "message": "Face model is unavailable"})
-    try:
-        sealed, encrypted = seal_template(pack_embeddings(stacked, dimension))
-    except FaceAuthError as exc:
-        raise _http_error(exc) from exc
-    profile = FaceProfile(
-        user_id=user.id,
-        embedding=sealed,
-        embedding_dimension=dimension,
-        model_name=str(meta["model_name"]),
-        model_version=str(meta["model_version"]),
-        detector_name=str(meta["detector_name"]),
-        is_active=True,
-        enrollment_sample_count=ENROLLMENT_SAMPLES,
-        encrypted=encrypted,
-    )
-    db.add(profile)
-    db.commit()
-    log_action(db, user.username, "face_enrollment", f"enrolled during login samples={ENROLLMENT_SAMPLES}")
-    return {"success": True, "username": user.username, "enrolled": True, "samples_processed": ENROLLMENT_SAMPLES}
 
 
 @router.delete("/me")
-def remove_own_enrollment(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_enabled()
-    deleted = db.query(FaceProfile).filter(FaceProfile.user_id == user.id).delete()
-    db.commit()
-    if not deleted:
-        raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "message": "No Face ID is enrolled"})
-    log_action(db, user.username, "face_removed", user.username)
-    return {"success": True, "username": user.username, "enrolled": False}
+def remove_own_enrollment(user: User = Depends(get_current_user)):
+    raise HTTPException(
+        status_code=403,
+        detail={"code": "ADMIN_REQUIRED", "message": "An administrator removes operator Face ID."},
+    )
 
 
 @router.delete("/{user_id}")
@@ -327,12 +291,12 @@ def remove_enrollment(
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "message": "User not found"})
-    deleted = db.query(FaceProfile).filter(FaceProfile.user_id == user.id).delete()
-    db.commit()
-    if not deleted:
-        raise HTTPException(status_code=404, detail={"code": "USER_NOT_FOUND", "message": "No Face ID is enrolled"})
+    from services.admin_ops import deactivate_face
+
+    deactivate_face(db, user)
     log_action(db, admin.username, "face_enrollment_removed", f"removed {user.username}")
     log_action(db, admin.username, "face_removed", f"removed {user.username}")
+    log_action(db, admin.username, "face_profile_revoked", user.username)
     return {"success": True, "username": user.username, "enrolled": False}
 
 
@@ -405,7 +369,7 @@ async def login_with_face(
                 status_code=401,
                 detail={
                     "code": "FACE_NOT_ENROLLED",
-                    "message": "No Face ID is enrolled yet. Sign in with your password, then open FACE ID ENROLLMENT.",
+                    "message": "No Face ID is enrolled yet. An administrator enrolls Face ID for this operator.",
                 },
             )
     else:

@@ -85,10 +85,24 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
     user = db.query(User).filter(User.username == username).first()
     if user is None:
-        raise credentials_error
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "ACCOUNT_NOT_FOUND", "message": "This operator account no longer exists."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    from services.account_security import block_message
+
     status_name = user.account_status or "active"
-    if user.is_active is False or status_name in {"suspended", "disabled"}:
-        raise credentials_error
+    if status_name == "suspended":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_SUSPENDED", "message": block_message("ACCOUNT_SUSPENDED")},
+        )
+    if user.is_active is False or status_name == "disabled":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_DISABLED", "message": block_message("ACCOUNT_DISABLED")},
+        )
     return user
 
 
@@ -101,6 +115,17 @@ def require_role(*roles: str):
             )
         return user
     return checker
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Server-side admin gate. Account status is read from the database, not the token."""
+    status_name = user.account_status or "active"
+    if user.role != "admin" or user.is_active is False or status_name != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ADMIN_REQUIRED", "message": "Administrator authority is required"},
+        )
+    return user
 
 
 def ensure_default_admin():
@@ -184,7 +209,20 @@ def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db
         raise HTTPException(status_code=429, detail={"code": "TOO_MANY_ATTEMPTS", "message": "Too many attempts. Wait a moment and try again."})
 
     user = find_login_user(db, form_data.username)
-    if user is None or not verify_password(form_data.password, user.hashed_password):
+    if user is None:
+        from services.account_deletion import deleted_identifier
+
+        if deleted_identifier(db, form_data.username):
+            log_action(db, "anonymous", "deleted_account_login_attempt", "identifier")
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "ACCOUNT_DELETED",
+                    "message": "This operator account was permanently removed. Create a new account to regain access.",
+                },
+            )
+        raise HTTPException(status_code=401, detail="Incorrect username or password")
+    if not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
 
     blocked = account_block_code(user)

@@ -40,9 +40,19 @@ services:
       - EMAIL_OTP_HASH_SECRET=${EMAIL_OTP_HASH_SECRET:-}
       - REQUIRE_ADMIN_ACCOUNT_APPROVAL=${REQUIRE_ADMIN_ACCOUNT_APPROVAL:-false}
       - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-http://127.0.0.1:8000}
+      - FACE_ENROLLMENT_ADMIN_NOTIFICATION_ENABLED=${FACE_ENROLLMENT_ADMIN_NOTIFICATION_ENABLED:-true}
+      - FACE_ENROLLMENT_REQUEST_TTL_HOURS=${FACE_ENROLLMENT_REQUEST_TTL_HOURS:-24}
+      - FACE_ENROLLMENT_MAX_IMAGE_MB=${FACE_ENROLLMENT_MAX_IMAGE_MB:-5}
+      - FACE_ENROLLMENT_ADMIN_EMAIL=${FACE_ENROLLMENT_ADMIN_EMAIL:-}
       - TORCH_HOME=/models
       - HF_HOME=/models
       - XDG_CACHE_HOME=/models
+      - AI_DEBUG_ENABLED=${AI_DEBUG_ENABLED:-false}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
     depends_on:
       - redis
       - qdrant
@@ -62,6 +72,7 @@ services:
       - DATABASE_URL=${DATABASE_URL:-postgresql://user:password@postgres:5432/ctrlf_db}
       - HF_HOME=/models
       - XDG_CACHE_HOME=/models
+      - AI_DEBUG_ENABLED=${AI_DEBUG_ENABLED:-false}
     depends_on:
       - redis
       - qdrant

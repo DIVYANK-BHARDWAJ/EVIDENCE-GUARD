@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, ForeignKey, LargeBinary, String, Float, Integer, Text, DateTime, JSON, Index
+from sqlalchemy import Boolean, Column, ForeignKey, LargeBinary, String, Float, Integer, Text, DateTime, JSON, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase
 
@@ -23,6 +23,21 @@ class DetectedObject(Base):
     timestamp = Column(Float)
     label = Column(String, index=True)
     confidence = Column(Float)
+
+class VideoProcessingStage(Base):
+    """Per-model progress for one upload. No stack traces."""
+
+    __tablename__ = "video_processing_stages"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    video_id = Column(String, index=True, nullable=False)
+    stage = Column(String, nullable=False)
+    status = Column(String, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    error_code = Column(String, nullable=True)
+    metric_count = Column(Integer, nullable=True)
+    __table_args__ = (UniqueConstraint("video_id", "stage", name="uq_video_processing_stage"),)
+
 
 class AudioTranscript(Base):
     __tablename__ = "audio_transcripts"
@@ -54,6 +69,8 @@ class User(Base):
     failed_login_attempts = Column(Integer, default=0)
     locked_until = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
+    suspended_at = Column(DateTime, nullable=True)
+    suspended_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class EmailVerificationChallenge(Base):
@@ -102,6 +119,87 @@ class FaceProfile(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     enrollment_sample_count = Column(Integer, nullable=False)
     encrypted = Column(Boolean, default=False, nullable=False)
+    enrolled_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    source_request_id = Column(String, nullable=True)
+
+
+class FaceEnrollmentRequest(Base):
+    """Pending operator Face ID request. The template is inactive until an admin approves it."""
+
+    __tablename__ = "face_enrollment_requests"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    request_id = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    status = Column(String, default="pending", index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
+    reviewed_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+    consent_confirmed = Column(Boolean, default=False, nullable=False)
+    sample_count = Column(Integer, default=0, nullable=False)
+    embedding = Column(LargeBinary, nullable=True)
+    embedding_dimension = Column(Integer, nullable=True)
+    model_name = Column(String, nullable=True)
+    model_version = Column(String, nullable=True)
+    detector_name = Column(String, nullable=True)
+    encrypted = Column(Boolean, default=False, nullable=False)
+
+
+class FaceEnrollmentSample(Base):
+    __tablename__ = "face_enrollment_samples"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    request_pk = Column(Integer, ForeignKey("face_enrollment_requests.id", ondelete="CASCADE"), index=True, nullable=False)
+    sample_index = Column(Integer, nullable=False)
+    storage_path = Column(String, nullable=False)
+    checksum = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True)
+
+
+class Camera(Base):
+    """Registered evidence source. This is not a biometric identity record."""
+
+    __tablename__ = "cameras"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    camera_id = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    location_label = Column(String, nullable=True)
+    status = Column(String, default="active", index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    created_by = Column(String, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
+class UserCameraAccess(Base):
+    __tablename__ = "user_camera_access"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    camera_id = Column(Integer, ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False, index=True)
+    permission = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by = Column(String, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "camera_id", name="uq_user_camera_access"),
+    )
+
+
+class DeletedAccountTombstone(Base):
+    """Lookup record for a removed operator. It is not an account and holds no secrets."""
+
+    __tablename__ = "deleted_account_tombstones"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username_fingerprint = Column(String, index=True, nullable=False)
+    email_fingerprint = Column(String, index=True, nullable=True)
+    deleted_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    deleted_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    deleted_by_username = Column(String, nullable=True)
+    original_role = Column(String, nullable=True)
+    superseded_at = Column(DateTime, nullable=True)
 
 
 class AuditLog(Base):
