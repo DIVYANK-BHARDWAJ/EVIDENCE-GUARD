@@ -4,6 +4,8 @@ import os
 import zipfile
 from datetime import datetime, timedelta
 
+import pytest
+
 from api.auth import create_access_token, hash_password
 from api.permissions import (
     ADMIN_PERMISSIONS,
@@ -36,6 +38,14 @@ def write_source(video_id, payload=b"ORIGINAL-EVIDENCE-BYTES"):
     with open(path, "wb") as handle:
         handle.write(payload)
     return path
+
+
+@pytest.fixture(autouse=True)
+def timestamped_export_clip(monkeypatch):
+    monkeypatch.setattr(
+        "services.casework._cut_timestamped_clip",
+        lambda video_id, start_ts, end_ts: b"TIMESTAMPED-CLIP",
+    )
 
 
 def export_body(video_id=VIDEO_ID, case_id="KSP-2026-014", **extra):
@@ -146,10 +156,11 @@ def test_analyst_casework_export_report_and_source_unchanged(client, db_session)
     assert downloaded.status_code == 200
     assert hashlib.sha256(downloaded.content).hexdigest() == export_payload["content_hash"]
     with zipfile.ZipFile(io.BytesIO(downloaded.content)) as package:
-        watermark = package.read("WATERMARK.txt").decode()
-        assert "case-analyst" in watermark
-        assert "ORIGINAL-EVIDENCE-BYTES" not in watermark
-        assert not any(name.endswith(".mp4") for name in package.namelist())
+        report = package.read("report.txt").decode()
+        assert "WATERMARK.txt" not in package.namelist()
+        assert "case-analyst" in report
+        assert "ORIGINAL-EVIDENCE-BYTES" not in report
+        assert package.read("clip.mp4") == b"TIMESTAMPED-CLIP"
     reused = client.get(export_payload["download_path"], headers=headers)
     assert reused.status_code == 410
 
@@ -244,8 +255,9 @@ def test_original_export_requires_explicit_grant_and_does_not_modify_source(clie
     assert exported.status_code == 201
     package = client.get(exported.json()["download_path"], headers=headers)
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
-        assert any(name.endswith(".mp4") for name in archive.namelist())
-        assert b"RAW-ORIGINAL" in archive.read([name for name in archive.namelist() if name.endswith(".mp4")][0])
+        assert archive.read("clip.mp4") == b"TIMESTAMPED-CLIP"
+        assert b"RAW-ORIGINAL" in archive.read(f"{VIDEO_ID}.mp4")
+        assert "report.txt" in archive.namelist()
     assert open(source, "rb").read() == b"RAW-ORIGINAL"
     assert db_session.query(UserPermissionGrant).filter(UserPermissionGrant.permission == "evidence.export_original").count() == 1
     os.remove(source)

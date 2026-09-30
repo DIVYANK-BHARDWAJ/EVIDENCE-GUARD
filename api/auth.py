@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from common.database import SessionLocal
 from common.models import User, AuditLog
+from common.roles import ROLE_ORDER
 
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
-ROLES = ("admin", "investigator", "analyst", "viewer")
+ROLES = tuple(role.value for role in ROLE_ORDER)
 PBKDF2_ITERATIONS = 200_000
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
@@ -198,7 +199,7 @@ def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db
     from api.face_rate_limit import allow
     from services.account_security import (
         account_block_code,
-        block_message,
+        block_detail,
         email_otp_enabled,
         find_login_user,
         start_login_challenge,
@@ -227,7 +228,7 @@ def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db
 
     blocked = account_block_code(user)
     if blocked:
-        raise HTTPException(status_code=403, detail={"code": blocked, "message": block_message(blocked)})
+        raise HTTPException(status_code=403, detail=block_detail(user, blocked))
 
     if email_otp_enabled():
         return start_login_challenge(db, user, "password")

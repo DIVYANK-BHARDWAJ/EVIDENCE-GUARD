@@ -17,13 +17,15 @@ from sqlalchemy.orm import Session
 
 from workers.vision_tasks import process_video_task
 from api.dependencies import get_qdrant, get_db
-from api.auth import router as auth_router, get_current_user, log_action, ensure_default_admin, ensure_configured_admin_email
+from api.auth import router as auth_router, get_current_user, log_action, require_admin, ensure_default_admin, ensure_configured_admin_email
 from api.face_auth import router as face_auth_router
 from api.accounts import router as accounts_router
 from api.admin_center import router as admin_center_router
 from api.face_requests import router as face_requests_router
 from api.review import router as review_router
 from api.casework import router as casework_router
+from api.reconstruction import router as reconstruction_router
+from api.evidence_notes import router as evidence_notes_router
 from api.permissions import require_permission
 from api.access import camera_ids_for_user, camera_is_authorized, filter_hits_by_scope, require_video_readable
 from api.query_parser import parse_query, reciprocal_rank_fusion
@@ -33,6 +35,7 @@ from core.summarizer import summarize_video, SummarizerError
 from sqlalchemy import text
 from common.database import init_db
 from common.models import Video, DetectedObject, User, AudioTranscript
+from services.admin_ops import delete_indexed_videos
 
 ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "1024")) * 1024 * 1024
@@ -105,6 +108,8 @@ app.include_router(admin_center_router)
 app.include_router(face_requests_router)
 app.include_router(review_router)
 app.include_router(casework_router)
+app.include_router(reconstruction_router)
+app.include_router(evidence_notes_router)
 
 model_id = "openai/clip-vit-base-patch32"
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -248,14 +253,53 @@ def list_videos(
         ]
     }
 
+@app.delete("/videos/camera-footage")
+def delete_camera_footage(
+    camera_id: str = Query(..., min_length=1, max_length=64),
+    confirmation: str = Query(...),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    qdrant=Depends(get_qdrant),
+):
+    """Admin removal of every indexed file for one camera. The camera registry row stays."""
+    expected = f"DELETE {camera_id}"
+    if confirmation != expected:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "DELETE_CONFIRMATION_REQUIRED", "message": f"Type {expected} to remove this camera's footage."},
+        )
+    videos = db.query(Video).filter(Video.camera_id == camera_id).all()
+    result = delete_indexed_videos(db, qdrant, videos, camera_id=camera_id, drop_transitions=True)
+    log_action(db, admin.username, "camera_footage_deleted", f"camera={camera_id} videos={result['videos']}")
+    return {"camera_id": camera_id, **result}
+
+
 @app.delete("/videos/{video_id}")
-def delete_video_forbidden(
+def delete_video(
     video_id: str,
+    confirmation: str = Query(""),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    qdrant=Depends(get_qdrant),
 ):
-    log_action(db, user.username, "delete_denied", f"video={video_id}")
-    raise HTTPException(status_code=403, detail="Deleting videos or source evidence is not permitted")
+    status_name = user.account_status or "active"
+    if user.role != "admin" or user.is_active is False or status_name != "active":
+        log_action(db, user.username, "delete_denied", f"video={video_id}")
+        raise HTTPException(status_code=403, detail="Deleting videos or source evidence is not permitted")
+    if not VIDEO_ID_PATTERN.match(video_id):
+        raise HTTPException(status_code=404, detail="Video not found")
+    if confirmation != video_id:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "DELETE_CONFIRMATION_REQUIRED", "message": "Type the video ID to delete this footage."},
+        )
+    video = db.query(Video).filter(Video.id == video_id).first()
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    camera_id = video.camera_id
+    result = delete_indexed_videos(db, qdrant, [video])
+    log_action(db, user.username, "video_deleted", f"video={video_id} camera={camera_id}")
+    return {"video_id": video_id, "camera_id": camera_id, "deleted": True, **result}
 
 
 # Create cache directory

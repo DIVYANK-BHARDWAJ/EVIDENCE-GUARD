@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, ForeignKey, LargeBinary, String, Float, Integer, Text, DateTime, JSON, Index, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, LargeBinary, String, Float, Integer, Text, DateTime, JSON, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase
 
@@ -15,6 +15,7 @@ class Video(Base):
     status = Column(String, default="processing")
     uploaded_by = Column(String, nullable=True)
     uploaded_at = Column(DateTime, default=datetime.utcnow)
+    duration_seconds = Column(Float, nullable=True)
 
 class DetectedObject(Base):
     __tablename__ = "detected_objects"
@@ -59,10 +60,14 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=True)
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
-    role = Column(String, default="viewer")  # admin | investigator | analyst | viewer
-    account_status = Column(String, default="active", index=True)  # pending_email_verification | pending_approval | active | suspended | disabled
+    role = Column(String, default="viewer", nullable=False)  # admin | investigator | analyst | viewer
+    requested_role = Column(String, nullable=True)  # viewer | analyst | investigator; never authorizes
+    account_status = Column(String, default="active", index=True)  # pending_email_verification | pending_approval | active | suspended | disabled | rejected
     email_verified = Column(Boolean, default=True, nullable=False)
     email_verified_at = Column(DateTime, nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    approved_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    rejection_reason = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
     last_login_at = Column(DateTime, nullable=True)
@@ -71,6 +76,13 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     suspended_at = Column(DateTime, nullable=True)
     suspended_by_admin_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'investigator', 'analyst', 'viewer')", name="ck_users_role"),
+        CheckConstraint(
+            "requested_role IS NULL OR requested_role IN ('viewer', 'analyst', 'investigator')",
+            name="ck_users_requested_role",
+        ),
+    )
 
 
 class EmailVerificationChallenge(Base):
@@ -242,13 +254,18 @@ class UserScope(Base):
 class SavedSearch(Base):
     __tablename__ = "saved_searches"
     id = Column(Integer, primary_key=True, autoincrement=True)
+    search_id = Column(String, unique=True, index=True, nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True)
     username = Column(String, index=True, nullable=False)
+    name = Column(String, nullable=True)
     query_text = Column(Text, nullable=False)
     camera_id = Column(String, nullable=True)
     object_label = Column(String, nullable=True)
     start_ts = Column(Float, nullable=True)
     end_ts = Column(Float, nullable=True)
+    reranker_backend = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, nullable=True)
 
 
 class ClipBookmark(Base):
@@ -261,6 +278,28 @@ class ClipBookmark(Base):
     end_ts = Column(Float, nullable=False)
     source_ts = Column(Float, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class EvidenceNote(Base):
+    """Operator note tied to one video and one normalized timestamp. Not an AI observation."""
+
+    __tablename__ = "evidence_notes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    note_id = Column(String, unique=True, index=True, nullable=False)
+    video_id = Column(String, ForeignKey("videos.id", ondelete="CASCADE"), index=True, nullable=False)
+    timestamp_seconds = Column(Float, nullable=False, index=True)
+    title = Column(String, nullable=True)
+    content = Column(Text, nullable=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True)
+    created_by_username = Column(String, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    is_deleted = Column(Boolean, default=False, nullable=False, index=True)
+    deleted_at = Column(DateTime, nullable=True)
+    deleted_by_username = Column(String, nullable=True)
+    __table_args__ = (
+        Index("ix_evidence_notes_video_time", "video_id", "timestamp_seconds"),
+    )
 
 
 class ReviewNote(Base):
@@ -391,3 +430,28 @@ class MetadataRevision(Base):
     proposed_value = Column(Text, nullable=False)
     reason = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class FaceReconstructionJob(Base):
+    """Monocular 3D face-track geometry. This is not an identity record."""
+
+    __tablename__ = "face_reconstruction_jobs"
+    id = Column(String, primary_key=True)
+    public_code = Column(String, unique=True, index=True, nullable=False)
+    video_id = Column(String, index=True, nullable=False)
+    track_label = Column(String, nullable=False, default="01")
+    status = Column(String, index=True, nullable=False, default="queued")
+    stage = Column(String, nullable=False, default="queued")
+    requested_by = Column(String, nullable=False)
+    quality_score = Column(Float, nullable=True)
+    quality_label = Column(String, nullable=True)
+    shape_consistency = Column(Float, nullable=True)
+    shape_consistency_label = Column(String, nullable=True)
+    pose_coverage = Column(String, nullable=True)
+    error_code = Column(String, nullable=True)
+    error_message = Column(Text, nullable=True)
+    summary_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)

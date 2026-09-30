@@ -76,6 +76,8 @@ def _operator_row(user: User, enrolled: bool, face_request_id: str | None = None
         "username": user.username,
         "email": mask_email(user.email) if user.email else None,
         "role": user.role,
+        "requested_role": user.requested_role,
+        "approved_at": user.approved_at.isoformat() if user.approved_at else None,
         "account_status": user.account_status or "active",
         "email_verified": bool(user.email_verified),
         "face_enrolled": enrolled,

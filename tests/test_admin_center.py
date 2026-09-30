@@ -318,6 +318,58 @@ def test_expired_auth_cleanup_keeps_users_and_active_challenges(client, db_sessi
     assert db_session.query(AuditLog).filter(AuditLog.action == "expired_auth_cleanup").count() == 1
 
 
+def test_admin_can_delete_one_video_and_camera_footage(client, db_session, mock_qdrant):
+    import os
+    admin = add_user(db_session, "footage-admin", role="admin")
+    analyst = add_user(db_session, "footage-analyst", role="analyst")
+    keep_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    drop_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    other_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    db_session.add_all([
+        Video(id=keep_id, filename="keep.mp4", camera_id="cam 05", status="indexed"),
+        Video(id=drop_id, filename="drop.mp4", camera_id="cam 05", status="indexed"),
+        Video(id=other_id, filename="other.mp4", camera_id="cam 07", status="indexed"),
+    ])
+    db_session.add(DetectedObject(video_id=drop_id, timestamp=1, label="person", confidence=0.8))
+    db_session.add(AudioTranscript(video_id=keep_id, start_time=0, end_time=1, text="keep"))
+    db_session.commit()
+    os.makedirs("uploads", exist_ok=True)
+    for video_id in (keep_id, drop_id, other_id):
+        open(f"uploads/{video_id}.mp4", "wb").close()
+    vector = [0.01] * 512
+    mock_qdrant.create_collection(collection_name="video_frames", vectors_config=VectorParams(size=512, distance=Distance.COSINE))
+    mock_qdrant.upsert(collection_name="video_frames", points=[
+        PointStruct(id=1, vector=vector, payload={"video_id": keep_id, "camera_id": "cam 05"}),
+        PointStruct(id=2, vector=vector, payload={"video_id": drop_id, "camera_id": "cam 05"}),
+        PointStruct(id=3, vector=vector, payload={"video_id": other_id, "camera_id": "cam 07"}),
+    ])
+    denied = client.delete(f"/videos/{drop_id}", headers=headers_for(analyst))
+    assert denied.status_code == 403
+    missing_confirm = client.delete(f"/videos/{drop_id}", headers=headers_for(admin))
+    assert missing_confirm.status_code == 400
+    deleted = client.delete(f"/videos/{drop_id}", params={"confirmation": drop_id}, headers=headers_for(admin))
+    assert deleted.status_code == 200
+    db_session.expire_all()
+    assert db_session.query(Video).filter(Video.id == drop_id).count() == 0
+    assert db_session.query(DetectedObject).filter(DetectedObject.video_id == drop_id).count() == 0
+    assert db_session.query(Video).filter(Video.id == keep_id).count() == 1
+    assert not os.path.exists(f"uploads/{drop_id}.mp4")
+    assert os.path.exists(f"uploads/{keep_id}.mp4")
+    footage = client.delete(
+        "/videos/camera-footage",
+        params={"camera_id": "cam 05", "confirmation": "DELETE cam 05"},
+        headers=headers_for(admin),
+    )
+    assert footage.status_code == 200
+    assert footage.json()["videos"] == 1
+    db_session.expire_all()
+    assert db_session.query(Video).filter(Video.camera_id == "cam 05").count() == 0
+    assert db_session.query(Video).filter(Video.id == other_id).count() == 1
+    remaining = mock_qdrant.scroll(collection_name="video_frames", limit=10)[0]
+    assert [point.payload.get("camera_id") for point in remaining] == ["cam 07"]
+    os.remove(f"uploads/{other_id}.mp4")
+
+
 def test_admin_surface_has_no_sql_console_or_secrets(client, db_session):
     admin = add_user(db_session, "secret-admin", role="admin")
     assert client.post("/admin/sql", json={"query": "DROP TABLE users"}, headers=headers_for(admin)).status_code == 404

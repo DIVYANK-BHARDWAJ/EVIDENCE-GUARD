@@ -10,7 +10,9 @@ RUN apt-get update && apt-get install -y ffmpeg libsm6 libxext6 && rm -rf /var/l
 COPY requirements.txt .
 RUN grep -v -E '^facenet-pytorch' requirements.txt > /tmp/requirements-base.txt \
     && pip install --no-cache-dir -r /tmp/requirements-base.txt \
-    && pip install --no-cache-dir --no-deps "facenet-pytorch==2.6.0"
+    && pip install --no-cache-dir --no-deps "facenet-pytorch==2.6.0" \
+    && pip install --no-cache-dir "protobuf==4.25.8" \
+    && pip install --no-cache-dir --no-deps "mediapipe==0.10.21"
 
 # Copy application code
 COPY . .

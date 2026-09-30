@@ -9,11 +9,11 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from api.auth import get_current_user, get_db, hash_password, log_action, require_admin, verify_password
+from common.roles import normalize_requested_role, public_role_or_none
 from api.face_rate_limit import allow
 from common.models import EmailVerificationChallenge, FaceEnrollmentRequest, FaceEnrollmentSample, FaceProfile, LoginChallenge, User
 from services.account_security import (
     account_block_code,
-    approval_required,
     generate_code,
     hash_code,
     issue_session,
@@ -36,6 +36,7 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     accept_terms: bool = False
+    requested_role: str = "viewer"
 
 
 class CodeRequest(BaseModel):
@@ -53,6 +54,16 @@ class RoleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: str
     confirm: bool = False
+
+
+class ApproveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_role: str | None = None
+
+
+class RejectBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = ""
 
 
 class EmailChangeRequest(BaseModel):
@@ -82,6 +93,7 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
     _rate(request, "register", 5, 3600)
     username = normalize_username(body.username)
     email = normalize_email(body.email)
+    requested_role = normalize_requested_role(body.requested_role)
     validate_new_account(body.full_name, username, email, body.password, body.accept_terms)
     if db.query(User).filter(User.username == username).first():
         raise HTTPException(status_code=409, detail={"code": "USERNAME_ALREADY_EXISTS", "message": "That username is already registered"})
@@ -95,6 +107,7 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         full_name=body.full_name.strip(),
         hashed_password=hash_password(body.password),
         role="viewer",
+        requested_role=requested_role,
         account_status="pending_email_verification",
         email_verified=False,
         is_active=True,
@@ -132,12 +145,14 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
 
     replaced_deleted_account = mark_tombstones_superseded(db, username, email)
     db.commit()
-    log_action(db, username, "account_registered", "role=viewer")
+    log_action(db, username, "account_registered", f"requested_role={requested_role}")
+    log_action(db, username, "role_requested", f"requested_role={requested_role}")
     if replaced_deleted_account:
-        log_action(db, username, "new_account_registered_after_deletion", "role=viewer")
+        log_action(db, username, "new_account_registered_after_deletion", f"requested_role={requested_role}")
     log_action(db, username, "registration_verification_sent", "")
     return {
         "status": "email_verification_required",
+        "requested_role": requested_role,
         "challenge_id": challenge.challenge_id,
         "email": mask_email(email),
         "expires_in": _int_env("EMAIL_VERIFICATION_EXPIRY_SECONDS", 600),
@@ -157,6 +172,7 @@ async def register_with_face(
     password: str = Form(...),
     accept_terms: str = Form(...),
     consent: str = Form(...),
+    requested_role: str = Form("viewer"),
     samples: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
 ):
@@ -164,6 +180,7 @@ async def register_with_face(
     _rate(request, "register", 5, 3600)
     username = normalize_username(username)
     email = normalize_email(email)
+    requested_role = normalize_requested_role(requested_role)
     validate_new_account(full_name, username, email, password, _accepted(accept_terms))
     if not _accepted(consent):
         raise HTTPException(status_code=400, detail={"code": "CONSENT_REQUIRED", "message": "Face capture requires explicit consent."})
@@ -179,6 +196,7 @@ async def register_with_face(
         full_name=full_name.strip(),
         hashed_password=hash_password(password),
         role="viewer",
+        requested_role=requested_role,
         account_status="pending_email_verification",
         email_verified=False,
         is_active=True,
@@ -229,9 +247,10 @@ async def register_with_face(
 
     replaced_deleted_account = mark_tombstones_superseded(db, username, email)
     db.commit()
-    log_action(db, username, "account_registered", "role=viewer face_capture=pending")
+    log_action(db, username, "account_registered", f"requested_role={requested_role} face_capture=pending")
+    log_action(db, username, "role_requested", f"requested_role={requested_role}")
     if replaced_deleted_account:
-        log_action(db, username, "new_account_registered_after_deletion", "role=viewer")
+        log_action(db, username, "new_account_registered_after_deletion", f"requested_role={requested_role}")
     log_action(db, username, "registration_verification_sent", "")
     log_action(db, username, "face_enrollment_requested", face_row.request_id)
     _notify_admins(db, user, face_row)
@@ -239,6 +258,7 @@ async def register_with_face(
         "status": "email_verification_required",
         "challenge_id": challenge.challenge_id,
         "email": mask_email(email),
+        "requested_role": requested_role,
         "expires_in": _int_env("EMAIL_VERIFICATION_EXPIRY_SECONDS", 600),
         "face_status": "pending_admin_review",
         "request_id": face_row.request_id,
@@ -280,15 +300,17 @@ def verify_email(body: CodeRequest, request: Request, db: Session = Depends(get_
         .filter(FaceEnrollmentRequest.user_id == user.id, FaceEnrollmentRequest.status == "pending")
         .first()
     )
-    if approval_required() or pending_face is not None:
-        user.account_status = "pending_approval"
-        status_name = "pending_approval"
-    else:
-        user.account_status = "active"
-        status_name = "account_created"
+    user.account_status = "pending_approval"
+    status_name = "pending_approval"
     db.commit()
     log_action(db, user.username, "email_verified", status_name)
-    payload = {"status": status_name}
+    log_action(db, user.username, "registration_email_verified", f"requested_role={user.requested_role or 'none'}")
+    log_action(db, user.username, "operator_approval_requested", f"requested_role={user.requested_role or 'none'}")
+    _notify_approval_required(db, user)
+    payload = {
+        "status": status_name,
+        "requested_role": user.requested_role,
+    }
     if pending_face is not None:
         payload["face_status"] = "pending_admin_review"
         payload["message"] = "The administrator is approving your account and face captures."
@@ -425,6 +447,7 @@ def profile(user: User = Depends(get_current_user), db: Session = Depends(get_db
         "email": mask_email(user.email) if user.email else None,
         "email_verified": bool(user.email_verified),
         "role": user.role,
+        "requested_role": user.requested_role,
         "account_status": user.account_status or "active",
         "face_enrolled": enrolled is not None,
         "created_at": user.created_at.isoformat() if user.created_at else None,
@@ -538,6 +561,7 @@ def list_operators(admin: User = Depends(require_admin), db: Session = Depends(g
             "email": user.email,
             "email_verified": bool(user.email_verified),
             "role": user.role,
+            "requested_role": user.requested_role,
             "account_status": user.account_status or "active",
             "face_enrolled": user.id in profiles,
             "face_request_id": pending_faces.get(user.id),
@@ -548,21 +572,96 @@ def list_operators(admin: User = Depends(require_admin), db: Session = Depends(g
 
 
 @router.post("/admin/users/{user_id}/approve")
-def approve_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def approve_user(
+    user_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    body: ApproveBody | None = None,
+):
     user = _managed_user(db, user_id)
+    if (user.account_status or "") != "pending_approval":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "ACCOUNT_NOT_PENDING", "message": "Only a pending operator can be approved."},
+        )
     if not user.email_verified:
         raise HTTPException(status_code=400, detail={"code": "EMAIL_NOT_VERIFIED", "message": "The operator must verify email first."})
+    requested = public_role_or_none(user.requested_role) or "viewer"
+    approved_role = requested
+    if body is not None and body.approved_role:
+        approved_role = normalize_requested_role(body.approved_role)
+    now = datetime.utcnow()
+    user.role = approved_role
     user.account_status = "active"
     user.is_active = True
-    user.updated_at = datetime.utcnow()
+    user.approved_at = now
+    user.approved_by_admin_id = admin.id
+    user.rejection_reason = None
+    user.updated_at = now
     db.commit()
-    log_action(db, admin.username, "admin_user_approved", user.username)
+    log_action(
+        db,
+        admin.username,
+        "operator_approved",
+        f"user={user.username} requested_role={user.requested_role or 'none'} approved_role={approved_role}",
+    )
+    log_action(db, admin.username, "admin_user_approved", f"{user.username} role={approved_role}")
+    if user.requested_role and user.requested_role != approved_role:
+        log_action(
+            db,
+            admin.username,
+            "requested_role_overridden",
+            f"user={user.username} requested={user.requested_role} approved={approved_role}",
+        )
     if user.email:
-        try:
-            get_email_service().send_account_approved(to_email=user.email, full_name=user.full_name or user.username, username=user.username)
-        except EmailDeliveryError:
-            pass
-    return {"status": "active", "username": user.username}
+        _deliver(
+            "send_account_approved",
+            to_email=user.email,
+            full_name=user.full_name or user.username,
+            username=user.username,
+            approved_role=approved_role,
+        )
+    return {
+        "status": "active",
+        "username": user.username,
+        "role": user.role,
+        "requested_role": user.requested_role,
+    }
+
+
+@router.post("/admin/users/{user_id}/reject")
+def reject_user(
+    user_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    body: RejectBody | None = None,
+):
+    user = _managed_user(db, user_id)
+    if (user.account_status or "") not in {"pending_approval", "pending_email_verification"}:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "ACCOUNT_NOT_PENDING", "message": "Only a pending operator request can be rejected."},
+        )
+    reason = ""
+    if body is not None and body.reason:
+        reason = " ".join(body.reason.split())
+        if len(reason) > 240:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_REASON", "message": "Keep the reason under 240 characters."})
+    now = datetime.utcnow()
+    user.account_status = "rejected"
+    user.rejection_reason = reason or None
+    user.updated_at = now
+    db.commit()
+    log_action(db, admin.username, "operator_rejected", f"user={user.username} requested_role={user.requested_role or 'none'}")
+    if user.email:
+        _deliver(
+            "send_account_rejected",
+            to_email=user.email,
+            full_name=user.full_name or user.username,
+            username=user.username,
+            reason=reason,
+        )
+    return {"status": "rejected", "username": user.username, "requested_role": user.requested_role}
 
 
 @router.post("/admin/users/{user_id}/disable")
@@ -679,4 +778,42 @@ def change_role(user_id: int, body: RoleUpdate, admin: User = Depends(require_ad
     apply_role_change(db, admin, user, body.role, body.confirm)
     db.commit()
     log_action(db, admin.username, "admin_role_changed", f"{user.username} {previous} -> {user.role}")
+    log_action(db, admin.username, "role_changed", f"{user.username} {previous} -> {user.role}")
     return {"username": user.username, "role": user.role}
+
+
+def _deliver(method_name: str, **kwargs) -> None:
+    sender = get_email_service()
+    method = getattr(sender, method_name, None)
+    if method is None:
+        return
+    try:
+        method(**kwargs)
+    except EmailDeliveryError:
+        return
+
+
+def _notify_approval_required(db: Session, user: User) -> None:
+    import os
+
+    from services.face_enrollment import app_base_url
+
+    recipients = []
+    for admin in db.query(User).filter(User.role == "admin").all():
+        if admin.email and admin.is_active and (admin.account_status or "active") == "active":
+            if admin.email not in recipients:
+                recipients.append(admin.email)
+    configured = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    if configured and "@" in configured and configured not in recipients:
+        recipients.append(configured)
+    review_link = f"{app_base_url()}/?operator={user.id}"
+    for address in recipients:
+        _deliver(
+            "send_operator_approval_required",
+            to_email=address,
+            full_name=user.full_name or user.username,
+            username=user.username,
+            email_mask=mask_email(user.email) if user.email else "not set",
+            requested_role=(user.requested_role or "viewer").upper(),
+            review_link=review_link,
+        )

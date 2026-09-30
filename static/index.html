@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EvidenceGuard</title>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
     <!-- Google Fonts for Geist and Geist Mono -->
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&family=Geist+Mono:wght@400;700&display=swap" rel="stylesheet">
     <style>
@@ -245,6 +253,22 @@
         button.danger:hover {
             background-color: var(--accent-error);
             color: #000000;
+        }
+        button.hash-copy {
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-family: 'Geist Mono', monospace;
+            cursor: pointer;
+            padding: 0;
+            text-align: left;
+        }
+        button.hash-copy:hover { color: var(--accent-primary); }
+        .copy-toast {
+            color: var(--accent-primary);
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.08em;
         }
         button:disabled {
             opacity: 0.3;
@@ -636,6 +660,16 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .evidence-note-card {
+            color: var(--text-main);
+            font-size: 13px;
+            line-height: 1.45;
+            border: 1px solid var(--border-color);
+            background: var(--panel-bg);
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+        .evidence-note-card .mono { color: var(--accent-primary); }
 
         /* Empty & Error States */
         .empty-state {
@@ -722,11 +756,74 @@
             gap: 20px;
         }
 
+        button.role-card,
+        button.role-card:hover,
+        button.role-card:focus {
+            border: 1px solid #333;
+            background: #0B1110;
+            color: #E8FFF4;
+            padding: 12px;
+            text-align: left;
+            text-transform: none;
+            cursor: pointer;
+            width: 100%;
+        }
+        button.role-card:hover,
+        button.role-card:focus {
+            border-color: #00FF88;
+        }
+        button.role-card.selected,
+        button.role-card.selected:hover,
+        button.role-card.selected:focus {
+            background: #0B1110;
+            border-color: #00FF88;
+            box-shadow: inset 3px 0 0 #00FF88;
+        }
+        button.role-card small,
+        button.role-card:hover small,
+        button.role-card:focus small {
+            display: block;
+            color: #9FB0A8;
+            font-family: 'Geist Mono', monospace;
+            letter-spacing: 0.08em;
+            margin-bottom: 6px;
+        }
+        button.role-card strong,
+        button.role-card:hover strong,
+        button.role-card:focus strong {
+            display: block;
+            color: #E8FFF4;
+            letter-spacing: 0.06em;
+            margin-bottom: 6px;
+        }
+        button.role-card p,
+        button.role-card:hover p,
+        button.role-card:focus p {
+            margin: 0 0 8px;
+            color: #C5D5CE;
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 1.45;
+        }
+        .role-badge {
+            display: inline-block;
+            border: 1px solid #8A9A94;
+            color: #E8FFF4;
+            padding: 2px 6px;
+            font-family: 'Geist Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.06em;
+        }
+        .role-badge.role-viewer { color: #C9D4CF; border-color: #8A9A94; }
+        .role-badge.role-analyst { color: #7dffe1; border-color: #1f6b5a; }
+        .role-badge.role-investigator { color: #34d399; border-color: #166534; }
+        .role-badge.role-admin { color: #FFB800; border-color: #8a5a12; }
+
         .login-panel {
             background-color: var(--panel-bg);
             border: 1px solid var(--border-color);
             padding: 32px;
-            width: 380px;
+            width: 420px;
             max-height: calc(100vh - 48px);
             overflow-y: auto;
             border-radius: var(--border-radius);
@@ -825,7 +922,7 @@
         }
 
         /* Clip Viewer Modal */
-        #clipModal, #compareModal, #exportModal {
+        #clipModal, #compareModal, #exportModal, #saveSearchModal {
             position: fixed;
             inset: 0;
             background-color: rgba(0,0,0,0.92);
@@ -842,6 +939,40 @@
             height: auto;
             max-height: 92vh;
             width: min(1100px, 96vw);
+        }
+        #saveSearchModal .modal-container {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            height: auto;
+            max-height: min(92vh, 520px);
+            width: min(420px, 96vw);
+            overflow: hidden;
+            padding: 16px;
+            gap: 8px;
+        }
+        #saveSearchModal .save-search-actions {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 8px;
+            margin-top: 4px;
+            flex: 0 0 auto;
+        }
+        #saveSearchModal .save-search-actions button {
+            width: auto;
+            height: auto;
+            flex: 0 0 auto;
+        }
+        #saveSearchSummary {
+            border: 1px solid var(--border-color);
+            padding: 12px;
+            line-height: 1.45;
+            background: #050807;
+            overflow: auto;
+            max-height: 220px;
+            flex: 1 1 auto;
+            min-height: 0;
         }
 
         .modal-container {
@@ -1159,6 +1290,21 @@
                 height: 300px;
             }
         }
+        .recon-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; }
+        .recon-stage { background: #050807; border: 1px solid #1d3b2c; min-height: 420px; height: 52vh; position: relative; }
+        .recon-toolbar, .recon-frames, .recon-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .recon-frames { overflow-x: auto; padding-bottom: 6px; }
+        .recon-frame { min-width: 140px; background: #0B1110; border: 1px solid #333; color: #E8FFF4; padding: 8px; text-align: left; }
+        .recon-frame img { width: 100%; height: 88px; object-fit: cover; background: #050807; display: block; margin-bottom: 6px; }
+        .recon-frame small, .recon-meta { color: #9FB0A8; font-weight: 400; text-transform: none; }
+        .recon-banner { border: 1px solid #fbbf24; color: #fbbf24; padding: 10px 12px; margin-bottom: 12px; line-height: 1.45; }
+        .recon-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .recon-compare img, .recon-compare .recon-stage { min-height: 220px; height: 28vh; width: 100%; object-fit: contain; background: #050807; }
+        button:focus-visible, .recon-frame:focus-visible { outline: 2px solid #00FF88; outline-offset: 2px; }
+        @media (max-width: 900px) {
+            .recon-layout, .recon-compare { grid-template-columns: 1fr; }
+            .recon-stage { height: 42vh; }
+        }
     </style>
 </head>
 <body>
@@ -1200,7 +1346,8 @@
             </form>
 
             <form id="signupForm" class="hidden" onsubmit="event.preventDefault(); submitRegistration();" style="display:flex; flex-direction:column; gap:12px;">
-                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">OPERATOR REGISTRATION</div>
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">CREATE OPERATOR ACCOUNT</div>
+                <div class="face-readout" id="signupProgress">01 ACCOUNT ........ IN PROGRESS<br>02 ROLE ........... VIEWER REQUESTED<br>03 EMAIL .......... WAITING<br>04 ACCESS ......... LOCKED</div>
                 <div class="form-group">
                     <label for="signupName">Full Name</label>
                     <input type="text" id="signupName" required class="mono-input" autocomplete="name" placeholder="Operator name">
@@ -1226,23 +1373,28 @@
                     <input type="checkbox" id="signupTerms">
                     <span>I confirm this account is for authorized EvidenceGuard access.</span>
                 </label>
-                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">FACE CAPTURE</div>
-                <div class="face-readout" id="signupFaceNotice">Capture your own face now. The administrator is approving this account and these five captures before access is granted.</div>
-                <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px;">
-                    <input type="checkbox" id="signupFaceConsent">
-                    <span>I consent to storing these face captures for administrator review inside EvidenceGuard.</span>
-                </label>
-                <div class="face-stage">
-                    <video id="signupFaceVideo" autoplay playsinline muted></video>
-                    <div class="face-oval"></div>
-                </div>
-                <div class="face-prompt" id="signupFacePrompt">LOOK FORWARD</div>
-                <div class="face-readout" id="signupFaceReadout">CAPTURE 0 / 5</div>
-                <div id="signupFaceSteps" class="mono" style="font-size:12px; color:#8A9A94;"></div>
-                <button type="button" class="secondary" onclick="beginSignupCapture()">OPEN CAMERA</button>
-                <button type="button" class="secondary" onclick="captureSignupFace()">CAPTURE THIS ANGLE</button>
+                <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em;">SELECT ACCESS PROFILE</div>
+                <button type="button" class="role-card selected" data-role="viewer" onclick="selectRequestedRole('viewer')">
+                    <small>CLEARANCE // REVIEW</small>
+                    <strong>VIEWER</strong>
+                    <p>Search evidence, open clips, compare results, and save bookmarks.</p>
+                    <span>SELECT</span>
+                </button>
+                <button type="button" class="role-card" data-role="analyst" onclick="selectRequestedRole('analyst')">
+                    <small>CLEARANCE // ANALYSIS</small>
+                    <strong>ANALYST</strong>
+                    <p>Upload evidence, review observations, export clips, and use the library.</p>
+                    <span>SELECT</span>
+                </button>
+                <button type="button" class="role-card" data-role="investigator" onclick="selectRequestedRole('investigator')">
+                    <small>CLEARANCE // OPERATIONAL</small>
+                    <strong>INVESTIGATOR</strong>
+                    <p>Analyst tools, plus evidence reindexing.</p>
+                    <span>SELECT</span>
+                </button>
+                <div class="face-readout">Requested access is subject to administrator approval. Selecting a profile does not grant it.</div>
                 <div class="login-error" id="signupStatus"></div>
-                <button type="submit" id="signupSubmit" style="width:100%; height:38px;">CREATE ACCOUNT AND SUBMIT FACE</button>
+                <button type="submit" id="signupSubmit" style="width:100%; height:38px;">CREATE ACCOUNT</button>
                 <button type="button" class="secondary" onclick="showLoginForm()">RETURN TO LOGIN</button>
             </form>
 
@@ -1297,6 +1449,12 @@
                         <button type="button" class="secondary" onclick="showLoginForm()" style="flex:1; height:36px;">START OVER</button>
                     </div>
                 </div>
+            </div>
+
+            <div id="pendingApprovalPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                <div style="font-family:'Geist Mono', monospace; letter-spacing:0.08em; color:#FFB800;">ACCOUNT PENDING APPROVAL</div>
+                <div class="face-readout" id="pendingApprovalBody">Your email has been verified, but an administrator has not yet approved your EvidenceGuard access.</div>
+                <button type="button" class="secondary" onclick="showLoginForm()" style="height:36px;">RETURN TO LOGIN</button>
             </div>
 
             <div id="deletedAccountPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
@@ -1376,6 +1534,9 @@
                     </button>
                     <button class="nav-item" id="navReview" onclick="switchTab('review')">
                         REVIEW DESK
+                    </button>
+                    <button class="nav-item" id="navReconstruct" onclick="switchTab('reconstruct')">
+                        3D FACE
                     </button>
                     <button class="nav-item" id="navLibrary" onclick="switchTab('library')">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -1474,11 +1635,12 @@
                                 </select>
                             </div>
 
-                            <button class="secondary" onclick="clearFilters()" style="margin-top:8px;">Clear Filters</button>
-                            
-                            <button class="secondary" onclick="saveCurrentSearch()" style="margin-top:8px;">Save search</button>
-                            <button class="secondary" onclick="openSelectedComparison()" style="margin-top:4px;">Compare two clips</button>
-                            <div class="search-hint" id="compareHint" style="margin-top:8px;">Select exactly two hits. Comparison does not identify a person.</div>
+                            <button type="button" class="secondary" onclick="clearFilters()" style="margin-top:8px;">CLEAR FILTERS</button>
+                            <button type="button" class="secondary" onclick="saveCurrentSearch()" style="margin-top:8px;">SAVE SEARCH</button>
+                            <button type="button" class="secondary" id="btnCompareClips" onclick="openSelectedComparison()" style="margin-top:4px;" disabled>COMPARE TWO CLIPS</button>
+                            <div class="search-hint" id="searchActionStatus" style="margin-top:8px;"></div>
+                            <div class="search-hint" id="compareHint" style="margin-top:8px;">Select exactly two authorized clips.</div>
+                            <div id="savedSearchRail" style="margin-top:12px;"></div>
                         </div>
 
                         <!-- Results Grid Area -->
@@ -1515,30 +1677,120 @@
                 <div id="viewReview" class="view-panel hidden">
                     <div class="split-layout">
                         <div class="filter-rail">
-                            <h3>Private review notes</h3>
+                            <h3>Evidence note</h3>
                             <hr style="margin: 8px 0;">
-                            <p class="search-hint">Notes stay on this operator account. They do not change video metadata and are not a finding.</p>
+                            <p class="search-hint">A note is linked to one full video ID and one timestamp. It is an analyst note, not an AI observation.</p>
+                            <input type="hidden" id="evidenceNoteId" value="">
                             <div class="form-group">
-                                <label for="noteVideoId">Video ID</label>
-                                <input type="text" id="noteVideoId" class="mono-input" placeholder="UUID">
+                                <label for="evidenceNoteVideoId">Video ID</label>
+                                <input type="text" id="evidenceNoteVideoId" class="mono-input" placeholder="Paste the full video ID" onblur="verifyEvidenceVideo()">
+                                <button type="button" class="secondary" style="margin-top:6px;" onclick="pasteNoteVideoId()">Paste</button>
+                                <div id="evidenceNoteVideoStatus" class="search-hint" style="margin-top:6px;"></div>
                             </div>
                             <div class="form-group">
-                                <label for="noteTimestamp">Timestamp (seconds)</label>
-                                <input type="number" id="noteTimestamp" min="0" step="0.1" value="0">
+                                <label for="evidenceNoteTimestamp">Timestamp</label>
+                                <input type="text" id="evidenceNoteTimestamp" class="mono-input" placeholder="00:00:00" value="">
+                                <button type="button" class="secondary" style="margin-top:6px;" onclick="useCurrentNoteTime()">Use current video time</button>
                             </div>
                             <div class="form-group">
-                                <label for="noteBody">Note</label>
-                                <input type="text" id="noteBody" placeholder="Review reminder only">
+                                <label for="evidenceNoteTitle">Title</label>
+                                <input type="text" id="evidenceNoteTitle" maxlength="120" placeholder="Short title">
                             </div>
-                            <button onclick="saveReviewNote()" style="margin-top:8px; height:34px;">Save note</button>
+                            <div class="form-group">
+                                <label for="evidenceNoteContent">Note</label>
+                                <textarea id="evidenceNoteContent" maxlength="5000" rows="4" placeholder="What is visible at this moment"></textarea>
+                            </div>
+                            <div id="evidenceNoteMessage" class="search-hint" style="margin-top:8px;"></div>
+                            <button type="button" onclick="saveEvidenceNote()" style="margin-top:8px; height:34px;">Save note</button>
+                            <button type="button" class="secondary" onclick="clearEvidenceNoteForm()" style="margin-top:8px; height:34px;">Cancel</button>
                         </div>
                         <div class="results-area">
-                            <h2>Saved searches</h2>
+                            <h2>Analyst notes</h2>
+                            <div class="form-group" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
+                                <input type="text" id="noteSearchText" placeholder="Search notes" style="flex:1; min-width:140px;">
+                                <input type="text" id="noteFilterVideo" class="mono-input" placeholder="Video ID" style="flex:1; min-width:140px;">
+                                <input type="text" id="noteFilterCamera" placeholder="Camera" style="width:120px;">
+                                <input type="text" id="noteFilterAuthor" placeholder="Author" style="width:120px;">
+                                <input type="text" id="noteFilterStart" class="mono-input" placeholder="From 00:00:00" style="width:130px;">
+                                <input type="text" id="noteFilterEnd" class="mono-input" placeholder="To 00:00:00" style="width:130px;">
+                                <button type="button" class="secondary" onclick="loadReviewDesk()">Search notes</button>
+                            </div>
+                            <div id="noteList" class="empty-state">No notes.</div>
+                            <h2 style="margin-top:24px;">Saved searches</h2>
                             <div id="savedSearchList" class="empty-state">No saved searches.</div>
                             <h2 style="margin-top:24px;">Bookmarked clips</h2>
                             <div id="bookmarkList" class="empty-state">No bookmarks.</div>
-                            <h2 style="margin-top:24px;">Notes</h2>
-                            <div id="noteList" class="empty-state">No notes.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="viewReconstruct" class="view-panel hidden">
+                    <div class="recon-banner" role="note">
+                        <strong>RECONSTRUCTION NOTICE</strong><br>
+                        This model estimates 3D facial geometry from monocular imagery.
+                        Output quality depends on resolution, pose, lighting, occlusion, and motion blur.
+                        It is not forensic ground truth, an exact face scan, or identity proof.
+                    </div>
+                    <div class="recon-layout">
+                        <div>
+                            <div style="display:flex; flex-wrap:wrap; gap:18px; margin-bottom:10px;">
+                                <div><div class="recon-meta">JOB</div><div class="mono" id="reconJob">—</div></div>
+                                <div><div class="recon-meta">STATUS</div><div id="reconStatus">—</div></div>
+                                <div><div class="recon-meta">TRACK</div><div class="mono" id="reconTrack">—</div></div>
+                                <div><div class="recon-meta">RECONSTRUCTION QUALITY</div><div id="reconQuality">—</div></div>
+                                <div><div class="recon-meta">EXPIRES</div><div class="mono" id="reconExpires">—</div></div>
+                            </div>
+                            <div id="reconStages" class="recon-meta" style="margin-bottom:8px;"></div>
+                            <div id="reconError" class="recon-banner hidden"></div>
+                            <div id="reconViewport" class="recon-stage" role="img" aria-label="3D reconstruction viewport"></div>
+                            <div class="recon-toolbar">
+                                <button type="button" id="modeTextured" class="secondary" onclick="setReconstructionMode('textured')">Textured</button>
+                                <button type="button" class="secondary" onclick="setReconstructionMode('mesh')">Mesh</button>
+                                <button type="button" class="secondary" onclick="setReconstructionMode('wireframe')">Wireframe</button>
+                                <button type="button" class="secondary" onclick="setReconstructionMode('normals')">Normals</button>
+                            </div>
+                            <div class="recon-toolbar">
+                                <button type="button" class="secondary" onclick="setReconstructionView('front')">Front</button>
+                                <button type="button" class="secondary" onclick="setReconstructionView('left')">Left</button>
+                                <button type="button" class="secondary" onclick="setReconstructionView('right')">Right</button>
+                                <button type="button" class="secondary" onclick="setReconstructionView('top')">Top</button>
+                                <button type="button" class="secondary" onclick="setReconstructionView('reset')">Reset</button>
+                            </div>
+                            <p class="recon-meta">Drag to rotate. Scroll or pinch to zoom. The camera stays outside the face.</p>
+                        </div>
+                        <div>
+                            <h2>Source frames</h2>
+                            <div id="reconFrames" class="recon-frames"></div>
+                            <h2 style="margin-top:16px;">Compare mode</h2>
+                            <p class="recon-meta">Source frame beside an approximate reconstructed view. This is not a pixel-accurate match.</p>
+                            <div class="recon-compare">
+                                <img id="reconCompareSource" alt="Selected source frame">
+                                <div id="reconCompareNote" class="recon-meta">Select a source frame.</div>
+                            </div>
+                            <h2 style="margin-top:16px;">Reconstruction analysis</h2>
+                            <div id="reconAnalysis" class="recon-meta"></div>
+                            <h2 style="margin-top:16px;">Expression</h2>
+                            <div class="recon-toolbar">
+                                <button type="button" id="exprCanonical" class="secondary" disabled onclick="setReconstructionExpression('canonical')">Canonical / neutral</button>
+                                <button type="button" id="exprSource" class="secondary" disabled onclick="setReconstructionExpression('source')">Source expression</button>
+                            </div>
+                            <p class="recon-meta">Expression coefficients are not available. No emotional state is assigned.</p>
+                            <h2 style="margin-top:16px;">Technical parameters</h2>
+                            <div id="reconTechnical" class="recon-meta"></div>
+                            <div class="recon-actions">
+                                <button type="button" class="secondary" onclick="downloadReconstruction('mesh.obj')">Download OBJ</button>
+                                <button type="button" class="secondary" onclick="downloadReconstruction('mesh.glb')">Download GLB</button>
+                                <button type="button" class="secondary" onclick="downloadReconstruction('metadata')">View metadata</button>
+                                <button type="button" class="danger" id="reconDelete" onclick="deleteReconstruction()">Delete 3D reconstruction</button>
+                            </div>
+                            <h2 style="margin-top:16px;">Timeline</h2>
+                            <div id="reconTimeline"></div>
+                            <div class="form-group" style="margin-top:16px;">
+                                <label for="reconVideoId">Video ID</label>
+                                <input type="text" id="reconVideoId" class="mono-input" placeholder="Video UUID">
+                            </div>
+                            <button type="button" onclick="startReconstruction()">Reconstruct 3D face</button>
+                            <div id="reconJobList" style="margin-top:12px;"></div>
                         </div>
                     </div>
                 </div>
@@ -1579,6 +1831,7 @@
                         <!-- Right list table -->
                         <div class="results-area">
                             <h2>Indexed Evidence Library</h2>
+                            <div id="libraryCopyToast" class="copy-toast" style="display:none; margin-bottom:8px;">VIDEO HASH COPIED</div>
                             <div class="loading-bar" id="libraryLoadingBar">
                                 <div class="loading-bar-inner"></div>
                             </div>
@@ -1592,11 +1845,13 @@
                                             <th>Status</th>
                                             <th>Operator</th>
                                             <th>Uploaded At</th>
+                                            <th>3D</th>
+                                            <th>Remove</th>
                                         </tr>
                                     </thead>
                                     <tbody id="libraryTableBody">
                                         <tr>
-                                            <td colspan="6" class="empty-state" style="border:none;">No videos uploaded yet.</td>
+                                            <td colspan="8" class="empty-state" style="border:none;">No videos uploaded yet.</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -1677,6 +1932,24 @@
                         <button type="button" class="secondary" onclick="showCommandSection('database')">DATABASE CONTROL</button>
                         <button type="button" class="secondary" onclick="showCommandSection('audit')">AUDIT LOG</button>
                     </div>
+                    <div id="operatorReviewPanel" class="hidden" style="margin-bottom:16px; border:1px solid var(--border-color); padding:16px; background:#0B1110;">
+                        <h3>OPERATOR APPROVAL</h3>
+                        <div class="face-readout" id="operatorReviewMeta"></div>
+                        <div class="form-group" style="margin-top:12px;">
+                            <label for="approvedRole">APPROVED ROLE</label>
+                            <select id="approvedRole">
+                                <option value="viewer">VIEWER</option>
+                                <option value="analyst">ANALYST</option>
+                                <option value="investigator">INVESTIGATOR</option>
+                            </select>
+                        </div>
+                        <p style="color:#8A9A94; font-size:12px;">Admin is not granted here. Promote an active operator to admin from role management after approval.</p>
+                        <div id="operatorReviewError" class="login-error"></div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="approveOperatorButton" onclick="submitOperatorApproval()">APPROVE ACCESS</button>
+                            <button type="button" class="secondary" onclick="rejectOperatorRequest()">REJECT REQUEST</button>
+                        </div>
+                    </div>
                     <div id="commandOperators">
                         <h3>OPERATORS</h3>
                         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
@@ -1689,7 +1962,7 @@
                         <div id="deletionHistory" class="hidden" style="margin-bottom:12px; border:1px solid var(--border-color); padding:12px;"></div>
                         <div style="overflow-x:auto; border:1px solid var(--border-color);">
                             <table>
-                                <thead><tr><th>NAME</th><th>USERNAME</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>EMAIL</th><th>FACE ID</th><th>ACTIONS</th></tr></thead>
+                                <thead><tr><th>NAME</th><th>USERNAME</th><th>EMAIL</th><th>REQUESTED ROLE</th><th>CURRENT ROLE</th><th>STATUS</th><th>EMAIL</th><th>FACE ID</th><th>ACTIONS</th></tr></thead>
                                 <tbody id="commandOperatorBody"></tbody>
                             </table>
                         </div>
@@ -1872,35 +2145,52 @@
         <div class="modal-container" style="flex-direction:column; width:min(1100px, 96vw);">
             <div class="modal-player-header">
                 <div>
-                    <span class="mono" style="font-weight:700; color:var(--accent-primary);">SIDE-BY-SIDE REVIEW</span>
+                    <span class="mono" style="font-weight:700; color:var(--accent-primary);">CLIP COMPARISON</span>
                     <span class="mono" style="color:var(--text-muted); margin-left:12px;">Review aid only. Not an identity match.</span>
                 </div>
-                <button class="secondary" onclick="closeCompareModal()" style="padding: 4px 10px; font-size:10px;">Close</button>
+                <button type="button" class="secondary" onclick="closeCompareModal()" style="padding: 4px 10px; font-size:10px;">Close</button>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px;">
                 <div>
-                    <div class="mono" id="compareLeftMeta" style="margin-bottom:8px; font-size:11px;"></div>
+                    <div class="mono" style="margin-bottom:6px;">CLIP A</div>
                     <video id="compareLeftPlayer" preload="metadata" style="width:100%; background:#000;"></video>
+                    <div class="mono" id="compareLeftMeta" style="margin-top:8px; font-size:11px; white-space:pre-wrap;"></div>
                 </div>
                 <div>
-                    <div class="mono" id="compareRightMeta" style="margin-bottom:8px; font-size:11px;"></div>
+                    <div class="mono" style="margin-bottom:6px;">CLIP B</div>
                     <video id="compareRightPlayer" preload="metadata" style="width:100%; background:#000;"></video>
+                    <div class="mono" id="compareRightMeta" style="margin-top:8px; font-size:11px; white-space:pre-wrap;"></div>
                 </div>
             </div>
             <div class="custom-controls">
                 <div class="controls-row">
                     <div class="controls-left">
-                        <button onclick="comparePlay()" style="padding: 6px 12px;">Play</button>
-                        <button class="secondary" onclick="comparePause()" style="padding: 6px 12px;">Pause</button>
-                        <button class="secondary" onclick="compareRestart()" style="padding: 6px 12px;">Restart</button>
+                        <button type="button" onclick="comparePlay()" style="padding: 6px 12px;">PLAY BOTH</button>
+                        <button type="button" class="secondary" onclick="comparePause()" style="padding: 6px 12px;">PAUSE BOTH</button>
+                        <button type="button" class="secondary" onclick="compareRestart()" style="padding: 6px 12px;">RESTART BOTH</button>
+                        <button type="button" class="secondary" onclick="swapCompareClips()" style="padding: 6px 12px;">SWAP</button>
                     </div>
                     <div class="controls-right">
                         <label style="display:flex; align-items:center; gap:8px; font-size:12px;">
                             <input type="checkbox" id="compareSyncToggle" onchange="onCompareSyncToggle()">
-                            Sync playback
+                            SYNC PLAYBACK
                         </label>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="saveSearchModal">
+        <div class="modal-container">
+            <div class="mono" style="font-weight:700; color:var(--accent-primary);">SAVE SEARCH</div>
+            <div id="saveSearchError" class="search-hint" style="color:var(--accent-error); min-height:18px;"></div>
+            <label for="saveSearchName">NAME</label>
+            <input type="text" id="saveSearchName" class="mono-input" maxlength="120" style="width:100%; box-sizing:border-box;">
+            <div id="saveSearchSummary" class="mono" style="white-space:pre-wrap; font-size:12px;"></div>
+            <div class="save-search-actions">
+                <button type="button" class="secondary" onclick="closeSaveSearchModal()">CANCEL</button>
+                <button type="button" id="btnConfirmSaveSearch" onclick="confirmSaveSearch()">SAVE</button>
             </div>
         </div>
     </div>
@@ -1970,7 +2260,7 @@
                             <button class="secondary analyst-only hidden" id="btnClipDownload" onclick="openExportDialog()">Export clip</button>
                             <button class="secondary analyst-only hidden" id="btnCaseReport" onclick="openReportDialog()">Case report</button>
                             <button class="secondary" onclick="bookmarkActiveClip()" style="padding: 6px 12px;">Bookmark</button>
-                            <button class="secondary" onclick="noteActiveClip()" style="padding: 6px 12px;">Private note</button>
+                            <button class="secondary" onclick="noteActiveClip()" style="padding: 6px 12px;">Evidence note</button>
                         </div>
                     </div>
                 </div>
@@ -1983,6 +2273,10 @@
                     <div class="pulse-light" id="summarizerPulse"></div>
                 </div>
                 <div class="sidebar-scroll-content">
+                    <div class="summary-block">
+                        <div style="font-family:'Geist Mono', monospace; font-size:11px; letter-spacing:0.08em; color:var(--text-muted);">ANALYST NOTES</div>
+                        <div id="analystNoteMarkers" class="search-hint" style="margin-top:8px;">No analyst notes in this clip.</div>
+                    </div>
                     <div class="summary-block" id="frameSummary">Step with PREV SECOND or NEXT SECOND. Each stop is one second of the clip.</div>
                     <div class="form-group">
                         <label for="summarizeChunkSecs">Segment Interval</label>
@@ -2033,6 +2327,7 @@
     </div>
 
     <!-- Client-Side Javascript Logic -->
+    <script type="module" src="/static/reconstruction-viewer.js"></script>
     <script>
         // Application State
         let sessionToken = localStorage.getItem('evidenceguard_token') || null;
@@ -2075,6 +2370,53 @@
         }
 
         // Formats seconds into MM:SS format
+        function formatClock(seconds) {
+            const whole = Math.max(0, Math.floor(Number(seconds) || 0));
+            const hours = Math.floor(whole / 3600);
+            const minutes = Math.floor((whole % 3600) / 60);
+            const secs = whole % 60;
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function shortVideoId(fullId) {
+            const value = String(fullId || '');
+            return value.length > 8 ? `${value.substring(0, 8)}...` : value;
+        }
+
+        async function copyText(value) {
+            const full = String(value || '');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(full);
+                return;
+            }
+            const area = document.createElement('textarea');
+            area.value = full;
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand('copy');
+            area.remove();
+        }
+
+        function showCopyToast(target) {
+            const toast = target || document.getElementById('libraryCopyToast');
+            if (!toast) return;
+            toast.style.display = 'block';
+            toast.textContent = 'VIDEO HASH COPIED';
+            clearTimeout(showCopyToast.timer);
+            showCopyToast.timer = setTimeout(() => { toast.style.display = 'none'; }, 1600);
+        }
+
+        async function copyVideoId(button) {
+            const full = button.getAttribute('data-video-id') || '';
+            if (!full || full.endsWith('...')) return;
+            try {
+                await copyText(full);
+                showCopyToast(document.getElementById('libraryCopyToast'));
+            } catch (err) {
+                window.alert('Could not copy the video ID.');
+            }
+        }
+
         function formatMMSS(secs) {
             if (isNaN(secs) || secs === null) return '00:00';
             const m = Math.floor(secs / 60);
@@ -2173,8 +2515,15 @@
             if (requestId) sessionStorage.setItem('pendingFaceRequest', requestId);
         }
 
+        function rememberOperatorReviewLink() {
+            const params = new URLSearchParams(window.location.search);
+            const operatorId = params.get('operator');
+            if (operatorId && /^\d+$/.test(operatorId)) sessionStorage.setItem('pendingOperatorReview', operatorId);
+        }
+
         async function checkSession() {
             rememberFaceRequestLink();
+            rememberOperatorReviewLink();
             await fetchSystemStatus();
             
             // Poll status every 10 seconds
@@ -2204,8 +2553,13 @@
                 document.getElementById('appContainer').classList.remove('hidden');
 
                 const pendingReview = sessionStorage.getItem('pendingFaceRequest');
-                if (currentRole === 'admin' && (pendingReview || await adminHasPendingFaceRequest())) {
+                const operatorReview = sessionStorage.getItem('pendingOperatorReview');
+                if (currentRole === 'admin' && (pendingReview || operatorReview || await adminHasPendingFaceRequest())) {
                     switchTab('command');
+                    if (operatorReview) {
+                        sessionStorage.removeItem('pendingOperatorReview');
+                        await openOperatorReview(operatorReview);
+                    }
                 } else {
                     if (pendingReview) sessionStorage.removeItem('pendingFaceRequest');
                     switchTab('search');
@@ -2280,6 +2634,10 @@
             if (activePanel) activePanel.classList.remove('hidden');
 
             // Stop any background pollings if leaving Library
+            if (tabId !== 'reconstruct' && reconstructionPoll) {
+                clearInterval(reconstructionPoll);
+                reconstructionPoll = null;
+            }
             if (tabId !== 'library' && videoPollingInterval) {
                 clearInterval(videoPollingInterval);
                 videoPollingInterval = null;
@@ -2288,6 +2646,7 @@
             // Load data for appropriate tab
             if (tabId === 'search') {
                 loadIndexingStatus();
+                loadSavedSearches();
             } else if (tabId === 'library') {
                 loadVideosList();
                 videoPollingInterval = setInterval(loadVideosList, 5000);
@@ -2299,6 +2658,8 @@
                 loadOperatorProfile();
             } else if (tabId === 'review') {
                 loadReviewDesk();
+            } else if (tabId === 'reconstruct') {
+                loadReconstructionList();
             } else if (tabId === 'face') {
                 loadEnrollmentDirectory();
             } else if (tabId === 'command') {
@@ -2336,6 +2697,12 @@
                         showAuthPanel('deletedAccountPanel');
                         return;
                     }
+                    if (code === 'ACCOUNT_PENDING_APPROVAL') {
+                        const requested = (data.detail && data.detail.requested_role) ? data.detail.requested_role.toUpperCase() : 'NOT RECORDED';
+                        document.getElementById('pendingApprovalBody').innerText = `Requested role:\n${requested}\n\nYour email has been verified, but an administrator has not yet approved your EvidenceGuard access.`;
+                        showAuthPanel('pendingApprovalPanel');
+                        return;
+                    }
                     if (code === 'ACCOUNT_SUSPENDED') {
                         throw new Error('ACCOUNT SUSPENDED. This operator account has been suspended by an administrator. Contact an EvidenceGuard administrator.');
                     }
@@ -2367,9 +2734,11 @@
 
         let pendingChallengeId = '';
         let pendingChallengeKind = '';
+        let pendingRequestedRole = 'VIEWER';
+        let reviewUserId = null;
 
         function authPanels() {
-            return ['loginForm', 'signupForm', 'verifyEmailForm', 'activationPanel', 'otpForm', 'faceLoginBlock', 'deletedAccountPanel', 'createAccountRow'];
+            return ['loginForm', 'signupForm', 'verifyEmailForm', 'activationPanel', 'otpForm', 'faceLoginBlock', 'pendingApprovalPanel', 'deletedAccountPanel', 'createAccountRow'];
         }
 
         function showAuthPanel(activeId) {
@@ -2401,13 +2770,21 @@
             showAuthPanel('loginForm');
         }
 
+        let requestedRole = 'viewer';
+
+        function selectRequestedRole(role) {
+            requestedRole = role;
+            document.querySelectorAll('.role-card').forEach((card) => {
+                card.classList.toggle('selected', card.getAttribute('data-role') === role);
+            });
+            const progress = document.getElementById('signupProgress');
+            if (progress) {
+                progress.innerHTML = `01 ACCOUNT ........ IN PROGRESS<br>02 ROLE ........... ${role.toUpperCase()} REQUESTED<br>03 EMAIL .......... WAITING<br>04 ACCESS ......... LOCKED`;
+            }
+        }
+
         function showSignupForm() {
-            signupSamples = [];
-            renderSignupSteps();
-            const prompt = document.getElementById('signupFacePrompt');
-            const readout = document.getElementById('signupFaceReadout');
-            if (prompt) prompt.innerText = 'CAPTURE 1 / 5 · LOOK FORWARD';
-            if (readout) readout.innerText = 'CAPTURE 0 / 5';
+            selectRequestedRole('viewer');
             showAuthPanel('signupForm');
         }
 
@@ -2457,49 +2834,48 @@
                 showSignupStatus('Confirm this account is for authorized access.');
                 return;
             }
-            if (!document.getElementById('signupFaceConsent').checked) {
-                showSignupStatus('Confirm consent before capturing your face.');
+            if (!['viewer', 'analyst', 'investigator'].includes(requestedRole)) {
+                showSignupStatus('Select Viewer, Analyst, or Investigator.');
                 return;
             }
-            if (signupSamples.length !== 5) {
-                showSignupStatus('Capture all five face angles before creating the account.');
-                return;
-            }
-            const body = new FormData();
-            body.append('full_name', document.getElementById('signupName').value.trim());
-            body.append('username', document.getElementById('signupUsername').value.trim());
-            body.append('email', document.getElementById('signupEmail').value.trim());
-            body.append('password', password);
-            body.append('accept_terms', 'true');
-            body.append('consent', 'true');
-            signupSamples.forEach(sample => body.append('samples', sample, 'face.jpg'));
+            const payload = {
+                full_name: document.getElementById('signupName').value.trim(),
+                username: document.getElementById('signupUsername').value.trim(),
+                email: document.getElementById('signupEmail').value.trim(),
+                password: password,
+                accept_terms: true,
+                requested_role: requestedRole
+            };
             if (submit) {
                 submit.disabled = true;
-                submit.innerText = 'SENDING FACE CAPTURES...';
+                submit.innerText = 'CREATING ACCOUNT...';
             }
-            showSignupStatus('Sending the five captures to the administrator.');
             try {
-                const res = await fetch('/auth/register/with-face', { method: 'POST', body });
+                const res = await fetch('/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     const detail = data.detail;
-                    const message = (detail && detail.message) || (typeof detail === 'string' ? detail : '') || 'The face captures were not submitted. Try again.';
+                    const message = (detail && detail.message) || (typeof detail === 'string' ? detail : '') || 'The account was not created.';
                     showSignupStatus(message);
                     return;
                 }
-                stopOperatorCamera();
                 pendingChallengeId = data.challenge_id;
                 pendingChallengeKind = 'register';
-                document.getElementById('verifyEmailHint').innerText = `CODE SENT TO ${data.email}. THE ADMINISTRATOR IS APPROVING YOUR ACCOUNT AND FACE CAPTURES.`;
+                pendingRequestedRole = (data.requested_role || requestedRole).toUpperCase();
+                document.getElementById('verifyEmailHint').innerText = `CODE SENT TO ${data.email}. REQUESTED ACCESS ${pendingRequestedRole} STAYS LOCKED UNTIL AN ADMINISTRATOR APPROVES IT.`;
                 document.getElementById('verifyEmailCode').value = '';
                 startCodeTimer(data.expires_in || 600, 'verifyEmailTimer');
                 showAuthPanel('verifyEmailForm');
             } catch (err) {
-                showSignupStatus('The face captures could not be sent. Check the connection and try again.');
+                showSignupStatus('The account could not be created. Check the connection and try again.');
             } finally {
                 if (submit) {
                     submit.disabled = false;
-                    submit.innerText = 'CREATE ACCOUNT AND SUBMIT FACE';
+                    submit.innerText = 'CREATE ACCOUNT';
                 }
             }
         }
@@ -2522,8 +2898,9 @@
                 return;
             }
             if (data.status === 'pending_approval') {
-                document.getElementById('activationTitle').innerText = 'ADMINISTRATOR IS APPROVING YOUR REQUEST';
-                document.getElementById('activationBody').innerText = data.message || 'The administrator is approving your account and face captures. You can sign in after that approval.';
+                const requested = (data.requested_role || pendingRequestedRole || 'viewer').toUpperCase();
+                document.getElementById('activationTitle').innerText = 'EMAIL VERIFIED';
+                document.getElementById('activationBody').innerText = `REGISTRATION COMPLETE\n\nREQUESTED ACCESS\n${requested}\n\nSTATUS\nPENDING ADMIN APPROVAL\n\n01 ACCOUNT ........ CREATED\n02 ROLE ........... ${requested} REQUESTED\n03 EMAIL .......... VERIFIED\n04 ACCESS ......... PENDING ADMIN\n\nYour EvidenceGuard account has been verified. An administrator must review your requested access level before the account becomes active.`;
             } else {
                 document.getElementById('activationTitle').innerText = 'OPERATOR ACCOUNT ACTIVE';
                 document.getElementById('activationBody').innerText = 'EMAIL VERIFIED. Continue to login.';
@@ -2592,7 +2969,6 @@
         ];
         const SELF_STEPS = ['FRONT', 'LEFT', 'RIGHT', 'ALT', 'FINAL'];
         let selfEnrollSamples = [];
-        let signupSamples = [];
         let activeFaceRequestId = null;
 
         function faceStatusLabel(status) {
@@ -2605,64 +2981,6 @@
                 cancelled: 'CANCELLED',
                 revoked: 'REVOKED'
             }[status] || 'NOT ENROLLED';
-        }
-
-        function renderSignupSteps() {
-            const box = document.getElementById('signupFaceSteps');
-            if (!box) return;
-            box.innerHTML = SELF_STEPS.map((label, index) => {
-                const state = index < signupSamples.length ? 'COMPLETE' : 'WAITING';
-                return `[${index + 1}] ${label.padEnd(6, ' ')} ${state}`;
-            }).join('<br>');
-        }
-
-        async function beginSignupCapture() {
-            const errDiv = document.getElementById('loginError');
-            errDiv.style.display = 'none';
-            if (!document.getElementById('signupFaceConsent').checked) {
-                errDiv.innerText = 'Confirm consent before opening the camera.';
-                errDiv.style.display = 'block';
-                return;
-            }
-            try {
-                await startOperatorCamera(document.getElementById('signupFaceVideo'));
-                const next = signupSamples.length;
-                document.getElementById('signupFacePrompt').innerText = next >= 5
-                    ? 'FIVE CAPTURES READY'
-                    : `CAPTURE ${next + 1} / 5 · ${SELF_PROMPTS[next]}`;
-            } catch (err) {
-                errDiv.innerText = err.message || 'Camera is unavailable.';
-                errDiv.style.display = 'block';
-            }
-        }
-
-        async function captureSignupFace() {
-            const errDiv = document.getElementById('loginError');
-            errDiv.style.display = 'none';
-            if (!document.getElementById('signupFaceConsent').checked) {
-                errDiv.innerText = 'Confirm consent before capturing your face.';
-                errDiv.style.display = 'block';
-                return;
-            }
-            if (signupSamples.length >= 5) return;
-            const video = document.getElementById('signupFaceVideo');
-            if (!video || !video.srcObject) {
-                errDiv.innerText = 'Open the camera first.';
-                errDiv.style.display = 'block';
-                return;
-            }
-            const blob = await captureVideoFrame(video);
-            signupSamples.push(blob);
-            renderSignupSteps();
-            const next = signupSamples.length;
-            document.getElementById('signupFaceReadout').innerText = `CAPTURE ${next} / 5`;
-            document.getElementById('signupFacePrompt').innerText = next >= 5
-                ? 'FIVE CAPTURES READY. PRESS CREATE ACCOUNT AND SUBMIT FACE.'
-                : `CAPTURE ${next + 1} / 5 · ${SELF_PROMPTS[next]}`;
-            if (next >= 5) {
-                const submit = document.getElementById('signupSubmit');
-                if (submit) submit.scrollIntoView({ block: 'nearest' });
-            }
         }
 
         function renderSelfSteps() {
@@ -2708,10 +3026,11 @@
                 `EMAIL ........... ${data.email || 'NOT SET'}`,
                 `VERIFIED ........ ${data.email_verified ? 'YES' : 'NO'}`,
                 `ROLE ............ ${(data.role || '').toUpperCase()}`,
+                (data.requested_role && data.requested_role !== data.role) ? `REQUESTED ACCESS\n${data.requested_role.toUpperCase()}\nAPPROVED ACCESS\n${(data.role || '').toUpperCase()}` : '',
                 `STATUS .......... ${(data.account_status || '').toUpperCase()}`,
                 `CREATED ......... ${data.created_at || '—'}`,
                 `LAST LOGIN ...... ${data.last_login_at || '—'}`
-            ].join('\n');
+            ].filter(Boolean).join('\n');
             const security = document.getElementById('faceSecurityReadout');
             const note = document.getElementById('faceSecurityNote');
             const action = document.getElementById('faceRequestButton');
@@ -2726,7 +3045,7 @@
                 ? 'You will be notified after an administrator reviews your enrollment.'
                 : (face.reason || 'Face ID is used only to authenticate this operator.');
             if (action) {
-                action.classList.toggle('hidden', face.face_status === 'pending');
+                action.classList.toggle('hidden', (data.account_status || 'active') !== 'active' || face.face_status === 'pending');
                 action.innerText = face.face_status === 'active' || face.face_status === 'rejected' || face.face_status === 'expired' || face.face_status === 'revoked'
                     ? 'REQUEST RE-ENROLLMENT'
                     : 'REGISTER MY FACE';
@@ -3412,6 +3731,7 @@
             
             fetchSystemStatus();
             refreshFaceLoginAvailability();
+            clearCompareSelection();
         }
 
         // ------------------ BIDIRECTIONAL SEARCH SYNC & HIGHLIGHT ------------------
@@ -3585,6 +3905,7 @@
                 `;
                 return;
             }
+            clearCompareSelection();
 
             // Display loading
             loader.style.display = 'block';
@@ -3637,9 +3958,6 @@
                         gridHtml += `
                             <div class="result-card" data-video="${hit.video_id}" data-start="${Math.max(0, ts - 5)}" data-end="${ts + 5}" data-source="${ts}" data-camera="${escapeHtml(evt.camera_id)}">
                                 <div class="frame-placeholder" onclick="openClipPlayer('${hit.video_id}', ${Math.max(0, ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(evt.camera_id)}')">
-                                    <label class="compare-check" onclick="event.stopPropagation()">
-                                        <input type="checkbox" onchange="toggleCompareClip(this)">
-                                    </label>
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg>
                                     <span style="font-family:'Geist Mono', monospace; font-size:10px;">TACTICAL CLUSTER MATCH</span>
                                     <div class="time-display mono">${formatMMSS(ts)}</div>
@@ -3655,6 +3973,7 @@
                                     <div class="card-snippet">
                                         Suspect track cluster contains ${evt.hits.length} coordinate hits. Duration: ${(evt.end_time - evt.start_time).toFixed(1)}s.
                                     </div>
+                                    ${compareSelectButton(hit.video_id, Math.max(0, ts - 5), ts + 5, ts, evt.camera_id, rrfVal)}
                                     ${detectionActions(hit.video_id, Math.max(0, ts - 5), ts + 5, ts, evt.camera_id)}
                                 </div>
                             </div>
@@ -3704,9 +4023,6 @@
                         gridHtml += `
                             <div class="result-card" data-video="${hit.video_id}" data-start="${maxZero(ts - 5)}" data-end="${ts + 5}" data-source="${ts}" data-camera="${escapeHtml(cam)}">
                                 <div class="frame-placeholder" onclick="openClipPlayer('${hit.video_id}', ${maxZero(ts - 5)}, ${ts + 5}, ${ts}, '${escapeHtml(cam)}')">
-                                    <label class="compare-check" onclick="event.stopPropagation()">
-                                        <input type="checkbox" onchange="toggleCompareClip(this)">
-                                    </label>
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                                     <span style="font-family:'Geist Mono', monospace; font-size:10px;">HYBRID RETRIEVAL HIT</span>
                                     <div class="time-display mono">${formatMMSS(ts)}</div>
@@ -3722,6 +4038,7 @@
                                     <div class="card-snippet">
                                         Segment matches query target. Confidence parameters match requirements.
                                     </div>
+                                    ${compareSelectButton(hit.video_id, maxZero(ts - 5), ts + 5, ts, cam, score)}
                                     ${detectionActions(hit.video_id, maxZero(ts - 5), ts + 5, ts, cam)}
                                 </div>
                             </div>
@@ -3758,7 +4075,7 @@
 
                 const tbody = document.getElementById('libraryTableBody');
                 if (!data.videos || data.videos.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="border:none;">No videos uploaded yet.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="border:none;">No videos uploaded yet.</td></tr>`;
                     return;
                 }
 
@@ -3772,14 +4089,22 @@
                     const displayId = v.video_id.substring(0, 8);
                     const fileDate = new Date(v.uploaded_at).toLocaleString();
 
+                    const removeCell = currentRole === 'admin'
+                        ? `<button class="danger" type="button" style="display:block;" data-video-id="${escapeHtml(v.video_id)}" data-filename="${escapeHtml(v.filename || 'this video')}" onclick="deleteIndexedVideo(this)">Delete video</button>${v.camera_id ? `<button class="secondary" type="button" style="display:block;margin-top:6px;" data-camera-id="${escapeHtml(v.camera_id)}" onclick="deleteCameraFootage(this)">Delete camera footage</button>` : ''}`
+                        : '—';
                     html += `
                         <tr>
-                            <td class="mono" title="${v.video_id}">${displayId}...</td>
+                            <td class="mono">
+                                <button type="button" class="hash-copy" title="VIDEO ID ${escapeHtml(v.video_id)}. Click to copy full hash" data-video-id="${escapeHtml(v.video_id)}" onclick="copyVideoId(this)">${displayId}...</button>
+                                <button type="button" class="secondary" style="display:block; margin-top:6px; padding:4px 8px;" data-video-id="${escapeHtml(v.video_id)}" onclick="startEvidenceNote(this)">Add note</button>
+                            </td>
                             <td>${escapeHtml(v.filename)}</td>
                             <td class="mono">${escapeHtml(v.camera_id || '—')}</td>
                             <td><span class="${statusClass}">${v.status}</span></td>
                             <td class="mono">${escapeHtml(v.uploaded_by || '—')}</td>
                             <td class="mono">${fileDate}</td>
+                            <td><button class="secondary" type="button" onclick="startReconstruction('${v.video_id}')">Reconstruct 3D face</button></td>
+                            <td>${removeCell}</td>
                         </tr>
                     `;
                 });
@@ -3788,6 +4113,37 @@
                 loader.style.display = 'none';
                 console.error(err);
             }
+        }
+
+        async function deleteIndexedVideo(button) {
+            if (currentRole !== 'admin') return;
+            const videoId = button.getAttribute('data-video-id');
+            const filename = button.getAttribute('data-filename') || 'this video';
+            const typed = window.prompt('DELETE INDEXED VIDEO. This removes ' + filename + ', its file, detections, transcripts, and search vectors. Type ' + videoId);
+            if (typed !== videoId) return;
+            const res = await fetch('/videos/' + encodeURIComponent(videoId) + '?confirmation=' + encodeURIComponent(typed), { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || data.detail || 'Video delete failed.');
+                return;
+            }
+            loadVideosList();
+        }
+
+        async function deleteCameraFootage(button) {
+            if (currentRole !== 'admin') return;
+            const cameraId = button.getAttribute('data-camera-id');
+            const phrase = 'DELETE ' + cameraId;
+            const typed = window.prompt('DELETE CAMERA FOOTAGE. This removes every indexed video for ' + cameraId + ', including files, detections, transcripts, and search vectors. The camera record stays. Type ' + phrase);
+            if (typed !== phrase) return;
+            const params = new URLSearchParams({ camera_id: cameraId, confirmation: typed });
+            const res = await fetch('/videos/camera-footage?' + params.toString(), { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert((data.detail && data.detail.message) || data.detail || 'Camera footage delete failed.');
+                return;
+            }
+            loadVideosList();
         }
 
         // Handle File Ingest upload
@@ -3942,7 +4298,7 @@
                     const handle = encodeURIComponent(u.username || '');
                     const name = encodeURIComponent(u.full_name || '');
                     const actions = [`<button type="button" class="secondary" onclick="adminSetRole(${id})">ROLE</button>`];
-                    if (status === 'pending_approval') actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${id}, 'approve')">APPROVE</button>`);
+                    if (status === 'pending_approval') actions.push(`<button type="button" class="secondary" onclick="switchTab('command'); openOperatorReview(${id})">REVIEW</button>`);
                     if (u.face_request_id) actions.push(`<button type="button" class="secondary" onclick="reviewSignupFace('${escapeHtml(u.face_request_id)}')">VIEW FACE CAPTURES</button>`);
                     if (status === 'suspended') {
                         actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${id}, 'reactivate')">REACTIVATE ACCOUNT</button>`);
@@ -4074,6 +4430,11 @@
             }
         }
 
+        function compareSelectButton(videoId, start, end, source, camera, score) {
+            const scoreAttr = score == null || Number.isNaN(Number(score)) ? '' : String(score);
+            return `<button type="button" class="secondary compare-select" style="margin-top:8px;" data-video="${escapeHtml(videoId)}" data-start="${start}" data-end="${end}" data-source="${source}" data-camera="${escapeHtml(camera || '')}" data-score="${escapeHtml(scoreAttr)}" onclick="event.stopPropagation(); toggleCompareClip(this)">Select for comparison</button>`;
+        }
+
         function detectionActions(videoId, start, end, source, cameraId) {
             const jsVideo = String(videoId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const jsCamera = String(cameraId || 'unknown').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -4170,7 +4531,8 @@
                 result.textContent = (data.detail && (data.detail.message || data.detail)) || 'Request denied';
                 return;
             }
-            result.textContent = `Recorded ${data.id}. Watermark: ${data.watermark}. SHA-256: ${data.content_hash}. Download: ${data.download_path}`;
+            const packageNote = exportMode === 'report' ? '' : ' Zip contains clip.mp4 and report.txt.';
+            result.textContent = `Recorded ${data.id}.${packageNote} SHA-256: ${data.content_hash}.`;
             if (data.download_path) {
                 const file = await fetch(data.download_path, { headers: getHeaders() });
                 if (file.ok) {
@@ -4269,6 +4631,7 @@
 
                 // Fetch Subtitles Transcript
                 await fetchTranscriptsForClip(videoId, start, end);
+                loadClipNoteMarkers(videoId, start, end);
                 requestTimelineSummary();
             } catch (err) {
                 videoErrorText.innerText = `SECURE INGEST ERROR: ${err.message}`;
@@ -4723,7 +5086,7 @@
                     actions.push(`<button type="button" class="secondary" onclick="reviewSignupFace('${escapeHtml(user.face_request_id)}')">VIEW FACE CAPTURES</button>`);
                 }
                 if (status === 'pending_approval') {
-                    actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${user.user_id}, 'approve')">APPROVE</button>`);
+                    actions.push(`<button type="button" class="secondary" onclick="openOperatorReview(${user.user_id})">REVIEW</button>`);
                 }
                 if (status === 'suspended' || status === 'disabled') {
                     actions.push(`<button type="button" class="secondary" onclick="adminAccountAction(${user.user_id}, 'reactivate')">REACTIVATE ACCOUNT</button>`);
@@ -4733,18 +5096,101 @@
                 } else if (status === 'active') {
                     actions.push(`<button type="button" class="secondary" onclick="suspendOperator(${user.user_id}, '${handle}', '${name}', '${user.role || ''}')">SUSPEND ACCOUNT</button>`);
                 }
+                const currentRoleLabel = (status === 'pending_approval' || status === 'pending_email_verification') ? '—' : (user.role || '—');
+                const faceLabel = user.face_request_id ? 'CAPTURES PENDING' : (user.face_enrolled ? 'ENROLLED' : 'NOT ENROLLED');
                 return `
                 <tr>
                     <td>${escapeHtml(user.full_name || '')}</td>
                     <td class="mono">${escapeHtml(user.username)}</td>
                     <td class="mono">${escapeHtml(user.email || '')}</td>
-                    <td>${escapeHtml((user.role || '').toUpperCase())}</td>
-                    <td>${escapeHtml(status.toUpperCase())}</td>
+                    <td>${roleBadge(user.requested_role)}</td>
+                    <td>${currentRoleLabel === '—' ? '—' : roleBadge(currentRoleLabel)}</td>
+                    <td>${escapeHtml(status.replaceAll('_', ' ').toUpperCase())}</td>
                     <td>${user.email_verified ? 'VERIFIED' : 'UNVERIFIED'}</td>
-                    <td>${user.face_request_id ? 'CAPTURES PENDING' : (user.face_enrolled ? 'ENROLLED' : 'NONE')}</td>
+                    <td>${faceLabel}</td>
                     <td style="white-space:nowrap;">${actions.join(' ')}</td>
                 </tr>`;
-            }).join('') || '<tr><td colspan="8">No operators</td></tr>';
+            }).join('') || '<tr><td colspan="9">No operators</td></tr>';
+        }
+
+        function roleBadge(role) {
+            const name = (role || '—').toString().toUpperCase();
+            const key = (role || 'none').toString().toLowerCase();
+            return `<span class="role-badge role-${escapeHtml(key)}">${escapeHtml(name)}</span>`;
+        }
+
+        async function openOperatorReview(userId) {
+            reviewUserId = userId;
+            const panel = document.getElementById('operatorReviewPanel');
+            const err = document.getElementById('operatorReviewError');
+            err.style.display = 'none';
+            const res = await fetch(`/admin/users/${userId}`, { headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                err.innerText = (data.detail && data.detail.message) || 'This operator could not be opened.';
+                err.style.display = 'block';
+                return;
+            }
+            const requested = (data.requested_role || 'viewer').toLowerCase();
+            const select = document.getElementById('approvedRole');
+            if ([...select.options].some(option => option.value === requested)) select.value = requested;
+            const registered = data.created_at ? new Date(data.created_at).toLocaleString() : '—';
+            document.getElementById('operatorReviewMeta').innerText = [
+                `NAME`,
+                data.full_name || '—',
+                `USERNAME`,
+                data.username || '—',
+                `EMAIL`,
+                data.email || '—',
+                `EMAIL STATUS`,
+                data.email_verified ? 'VERIFIED' : 'UNVERIFIED',
+                `REQUESTED ROLE`,
+                requested.toUpperCase(),
+                `ACCOUNT STATUS`,
+                (data.account_status || '').replaceAll('_', ' ').toUpperCase(),
+                `REGISTERED`,
+                registered
+            ].join('\n');
+            panel.classList.remove('hidden');
+            panel.scrollIntoView({ block: 'nearest' });
+        }
+
+        async function submitOperatorApproval() {
+            if (!reviewUserId) return;
+            const err = document.getElementById('operatorReviewError');
+            err.style.display = 'none';
+            const res = await fetch(`/admin/users/${reviewUserId}/approve`, {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ approved_role: document.getElementById('approvedRole').value })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                err.innerText = (data.detail && data.detail.message) || 'The operator was not approved.';
+                err.style.display = 'block';
+                return;
+            }
+            document.getElementById('operatorReviewPanel').classList.add('hidden');
+            loadCommandOperators();
+        }
+
+        async function rejectOperatorRequest() {
+            if (!reviewUserId) return;
+            const reason = window.prompt('Reason for the applicant (optional). Do not include internal notes.') || '';
+            const err = document.getElementById('operatorReviewError');
+            const res = await fetch(`/admin/users/${reviewUserId}/reject`, {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                err.innerText = (data.detail && data.detail.message) || 'The request was not rejected.';
+                err.style.display = 'block';
+                return;
+            }
+            document.getElementById('operatorReviewPanel').classList.add('hidden');
+            loadCommandOperators();
         }
 
         async function reviewSignupFace(requestId) {
@@ -4878,50 +5324,123 @@
                 </tr>`).join('') || '<tr><td colspan="4">No audit records</td></tr>';
         }
 
-        function clipRefFromCard(card) {
-            return {
-                video_id: card.dataset.video,
-                start_ts: Number(card.dataset.start),
-                end_ts: Number(card.dataset.end),
-                source_ts: Number(card.dataset.source),
-                camera_id: card.dataset.camera
-            };
+        const savedSearchById = {};
+
+        function compareKey(ref) {
+            return `${ref.video_id}@${Number(ref.source_ts)}`;
         }
 
-        function toggleCompareClip(input) {
-            const card = input.closest('.result-card');
-            const ref = clipRefFromCard(card);
-            if (input.checked) {
-                if (compareSelection.length >= 2) {
-                    input.checked = false;
-                    document.getElementById('compareHint').innerText = 'Select exactly two hits.';
-                    return;
-                }
-                compareSelection.push(ref);
-                card.classList.add('selected-compare');
-            } else {
-                compareSelection = compareSelection.filter(item => !(item.video_id === ref.video_id && item.source_ts === ref.source_ts && item.start_ts === ref.start_ts));
-                card.classList.remove('selected-compare');
+        function apiFailure(data, fallback) {
+            if (data && data.detail && typeof data.detail === 'object') {
+                return data.detail.code ? `${data.detail.code} — ${data.detail.message || fallback}` : (data.detail.message || fallback);
             }
-            document.getElementById('compareHint').innerText = `${compareSelection.length} selected. Comparison does not identify a person.`;
+            if (data && typeof data.detail === 'string') return data.detail;
+            return fallback;
+        }
+
+        function paintCompareSelection() {
+            const hint = document.getElementById('compareHint');
+            const button = document.getElementById('btnCompareClips');
+            document.querySelectorAll('.compare-select').forEach(el => {
+                const slot = compareSelection.findIndex(item => compareKey(item) === compareKey({
+                    video_id: el.getAttribute('data-video'),
+                    source_ts: Number(el.getAttribute('data-source'))
+                }));
+                const card = el.closest('.result-card');
+                if (slot === 0) {
+                    el.textContent = '✓ COMPARISON SLOT A';
+                    if (card) card.classList.add('selected-compare');
+                } else if (slot === 1) {
+                    el.textContent = '✓ COMPARISON SLOT B';
+                    if (card) card.classList.add('selected-compare');
+                } else {
+                    el.textContent = 'Select for comparison';
+                    if (card) card.classList.remove('selected-compare');
+                }
+            });
+            if (button) {
+                button.disabled = compareSelection.length !== 2 || button.dataset.busy === '1';
+            }
+            if (!hint) return;
+            if (compareSelection.length === 0) hint.textContent = 'Select exactly two authorized clips.';
+            else if (compareSelection.length === 1) hint.textContent = '1 OF 2 CLIPS SELECTED';
+            else hint.textContent = '2 OF 2 CLIPS SELECTED';
+        }
+
+        function clearCompareSelection() {
+            compareSelection = [];
+            paintCompareSelection();
+        }
+
+        function toggleCompareClip(button) {
+            const scoreRaw = button.getAttribute('data-score');
+            const ref = {
+                video_id: button.getAttribute('data-video'),
+                start_ts: Number(button.getAttribute('data-start')),
+                end_ts: Number(button.getAttribute('data-end')),
+                source_ts: Number(button.getAttribute('data-source')),
+                camera_id: button.getAttribute('data-camera') || null,
+                score: scoreRaw ? Number(scoreRaw) : null
+            };
+            const index = compareSelection.findIndex(item => compareKey(item) === compareKey(ref));
+            if (index >= 0) {
+                compareSelection.splice(index, 1);
+            } else if (compareSelection.length >= 2) {
+                document.getElementById('compareHint').textContent = 'Deselect a clip before choosing a third.';
+                return;
+            } else {
+                compareSelection.push(ref);
+            }
+            paintCompareSelection();
+        }
+
+        function compareSideText(side, label) {
+            const objects = (side.objects || []).join(', ') || '—';
+            const speech = side.transcript_snippet || '—';
+            const score = side.score == null ? '—' : side.score;
+            return `${label}\nVIDEO ID\n${side.video_id}\nCAMERA\n${side.camera_id || '—'}\nTIME\n${formatMMSS(side.source_timestamp)}\nSCORE\n${score}\nOBJECTS\n${objects}\nSPEECH\n${speech}`;
         }
 
         async function openSelectedComparison() {
+            const hint = document.getElementById('compareHint');
+            const button = document.getElementById('btnCompareClips');
             if (compareSelection.length !== 2) {
-                document.getElementById('compareHint').innerText = 'Select exactly two authorized clips.';
+                hint.textContent = 'SELECT_TWO_CLIPS — Select exactly two authorized clips.';
                 return;
             }
-            const res = await fetch('/review/compare', {
-                method: 'POST',
-                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ clips: compareSelection })
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                document.getElementById('compareHint').innerText = data.detail || 'Comparison was not allowed.';
-                return;
+            button.dataset.busy = '1';
+            button.disabled = true;
+            button.textContent = 'PREPARING CLIPS...';
+            try {
+                const res = await fetch('/review/compare', {
+                    method: 'POST',
+                    headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        clips: compareSelection.map(item => ({
+                            video_id: item.video_id,
+                            timestamp: item.source_ts,
+                            start_ts: item.start_ts,
+                            end_ts: item.end_ts,
+                            source_ts: item.source_ts,
+                            camera_id: item.camera_id,
+                            score: item.score
+                        }))
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 401) return triggerLogout();
+                if (!res.ok) {
+                    hint.textContent = apiFailure(data, 'COMPARE_FAILED');
+                    return;
+                }
+                await showCompareSession(data);
+            } catch (err) {
+                hint.textContent = 'COMPARE_FAILED';
+            } finally {
+                button.dataset.busy = '';
+                button.textContent = 'COMPARE TWO CLIPS';
+                paintCompareSelection();
             }
-            await showCompareSession(data);
         }
 
         async function loadClipBlob(url) {
@@ -4934,13 +5453,47 @@
             const modal = document.getElementById('compareModal');
             const left = document.getElementById('compareLeftPlayer');
             const right = document.getElementById('compareRightPlayer');
-            document.getElementById('compareLeftMeta').innerText =
-                `CAMERA ${data.left.camera_id || 'UNKNOWN'} // VIDEO ${data.left.video_id} // TS ${formatMMSS(data.left.source_timestamp)} // DUR ${formatMMSS(data.left.duration)}`;
-            document.getElementById('compareRightMeta').innerText =
-                `CAMERA ${data.right.camera_id || 'UNKNOWN'} // VIDEO ${data.right.video_id} // TS ${formatMMSS(data.right.source_timestamp)} // DUR ${formatMMSS(data.right.duration)}`;
-            left.src = await loadClipBlob(data.left.clip_url);
-            right.src = await loadClipBlob(data.right.clip_url);
+            closeComparePlayers();
+            document.getElementById('compareLeftMeta').textContent = compareSideText(data.left, 'CLIP A');
+            document.getElementById('compareRightMeta').textContent = compareSideText(data.right, 'CLIP B');
+            const leftUrl = await loadClipBlob(data.left.clip_url);
+            let rightUrl = null;
+            try {
+                rightUrl = await loadClipBlob(data.right.clip_url);
+            } catch (err) {
+                URL.revokeObjectURL(leftUrl);
+                throw err;
+            }
+            left.src = leftUrl;
+            right.src = rightUrl;
             modal.style.display = 'flex';
+        }
+
+        function closeComparePlayers() {
+            ['compareLeftPlayer', 'compareRightPlayer'].forEach(id => {
+                const player = document.getElementById(id);
+                if (!player) return;
+                player.pause();
+                if (player.src && player.src.startsWith('blob:')) URL.revokeObjectURL(player.src);
+                player.removeAttribute('src');
+                player.load();
+            });
+        }
+
+        function swapCompareClips() {
+            const left = document.getElementById('compareLeftPlayer');
+            const right = document.getElementById('compareRightPlayer');
+            const leftMeta = document.getElementById('compareLeftMeta');
+            const rightMeta = document.getElementById('compareRightMeta');
+            const leftSrc = left.src;
+            const rightSrc = right.src;
+            left.pause();
+            right.pause();
+            left.src = rightSrc;
+            right.src = leftSrc;
+            const leftText = leftMeta.textContent;
+            leftMeta.textContent = rightMeta.textContent;
+            rightMeta.textContent = leftText;
         }
 
         function comparePlay() {
@@ -4966,14 +5519,7 @@
         }
 
         function closeCompareModal() {
-            const left = document.getElementById('compareLeftPlayer');
-            const right = document.getElementById('compareRightPlayer');
-            left.pause();
-            right.pause();
-            if (left.src) URL.revokeObjectURL(left.src);
-            if (right.src) URL.revokeObjectURL(right.src);
-            left.removeAttribute('src');
-            right.removeAttribute('src');
+            closeComparePlayers();
             document.getElementById('compareModal').style.display = 'none';
         }
 
@@ -4989,19 +5535,182 @@
             });
         });
 
-        async function saveCurrentSearch() {
-            const query = searchField.value.trim();
-            if (!query) return;
-            await fetch('/review/saved-searches', {
-                method: 'POST',
+        function rerankerLabel(value) {
+            if (value === 'local') return 'Local Reranker';
+            if (value === 'anthropic') return 'Claude Reranker';
+            return 'RRF Fusion';
+        }
+
+        function currentSearchDraft() {
+            const startRaw = filterAfter.value.trim();
+            const endRaw = filterBefore.value.trim();
+            return {
+                query: searchField.value.trim(),
+                camera_id: filterCamera.value.trim() || null,
+                object_label: filterObject.value.trim() || null,
+                start_ts: startRaw ? parseSeconds(startRaw) : null,
+                end_ts: endRaw ? parseSeconds(endRaw) : null,
+                start_label: startRaw || '—',
+                end_label: endRaw || '—',
+                reranker_backend: filterRerank.value || 'none'
+            };
+        }
+
+        function saveCurrentSearch() {
+            const draft = currentSearchDraft();
+            const status = document.getElementById('searchActionStatus');
+            if (!draft.query) {
+                status.textContent = 'NOTHING TO SAVE — Enter a search query first.';
+                return;
+            }
+            if (Number.isNaN(draft.start_ts) || Number.isNaN(draft.end_ts)) {
+                status.textContent = 'SEARCH_NOT_SAVED — Time filter is not valid.';
+                return;
+            }
+            document.getElementById('saveSearchName').value = draft.query.slice(0, 80);
+            document.getElementById('saveSearchSummary').textContent = `QUERY\n${draft.query}\n\nCAMERA\n${draft.camera_id || '—'}\n\nOBJECT\n${draft.object_label || '—'}\n\nTIME\n${draft.start_label} → ${draft.end_label}\n\nRERANKER\n${rerankerLabel(draft.reranker_backend)}`;
+            document.getElementById('saveSearchError').textContent = '';
+            document.getElementById('btnConfirmSaveSearch').disabled = false;
+            document.getElementById('btnConfirmSaveSearch').textContent = 'SAVE';
+            document.getElementById('saveSearchModal').style.display = 'flex';
+        }
+
+        function closeSaveSearchModal() {
+            document.getElementById('saveSearchModal').style.display = 'none';
+        }
+
+        async function confirmSaveSearch() {
+            const draft = currentSearchDraft();
+            const error = document.getElementById('saveSearchError');
+            const button = document.getElementById('btnConfirmSaveSearch');
+            if (!draft.query) {
+                error.textContent = 'NOTHING TO SAVE — Enter a search query first.';
+                return;
+            }
+            button.disabled = true;
+            button.textContent = 'SAVING...';
+            error.textContent = '';
+            try {
+                const res = await fetch('/review/saved-searches', {
+                    method: 'POST',
+                    headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: document.getElementById('saveSearchName').value.trim() || null,
+                        query_text: draft.query,
+                        camera_id: draft.camera_id,
+                        object_label: draft.object_label,
+                        start_ts: draft.start_ts,
+                        end_ts: draft.end_ts,
+                        reranker_backend: draft.reranker_backend
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 401) return triggerLogout();
+                if (!res.ok) {
+                    error.textContent = apiFailure(data, 'SEARCH_NOT_SAVED');
+                    button.disabled = false;
+                    button.textContent = 'SAVE';
+                    return;
+                }
+                closeSaveSearchModal();
+                document.getElementById('searchActionStatus').textContent = 'SEARCH SAVED';
+                await loadSavedSearches();
+            } catch (err) {
+                error.textContent = 'SERVER_ERROR';
+                button.disabled = false;
+                button.textContent = 'SAVE';
+            }
+        }
+
+        function savedSearchCard(row) {
+            const id = row.search_id || String(row.id);
+            savedSearchById[id] = row;
+            const filters = [
+                row.camera_id ? `camera ${row.camera_id}` : null,
+                row.object_label ? `object ${row.object_label}` : null,
+                row.start_ts != null || row.end_ts != null ? `${row.start_ts == null ? '—' : formatMMSS(row.start_ts)} → ${row.end_ts == null ? '—' : formatMMSS(row.end_ts)}` : null,
+                `reranker ${rerankerLabel(row.reranker_backend)}`
+            ].filter(Boolean).join(' · ');
+            return `<article class="evidence-note-card">
+                <div class="recon-meta">SAVED SEARCH</div>
+                <div style="font-weight:700;">${escapeHtml(row.name || 'Untitled search')}</div>
+                <div>${escapeHtml(row.query_text || '')}</div>
+                <div class="search-hint">${escapeHtml(filters)}</div>
+                <div class="search-hint">CREATED ${escapeHtml(row.created_at || '')}</div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                    <button type="button" class="secondary" onclick="runSavedSearch('${escapeHtml(id)}')">RUN</button>
+                    <button type="button" class="secondary" onclick="renameSavedSearch('${escapeHtml(id)}')">EDIT NAME</button>
+                    <button type="button" class="danger" onclick="deleteSavedSearch('${escapeHtml(id)}')">DELETE</button>
+                </div>
+            </article>`;
+        }
+
+        function renderSavedSearchList(rows, target) {
+            if (!target) return;
+            target.className = '';
+            target.innerHTML = (rows || []).map(savedSearchCard).join('') || '<div class="empty-state">No saved searches.</div>';
+        }
+
+        async function loadSavedSearches() {
+            const res = await fetch('/review/saved-searches', { headers: getHeaders() });
+            if (res.status === 401) return triggerLogout();
+            const data = await res.json().catch(() => ({}));
+            const rows = data.searches || [];
+            renderSavedSearchList(rows, document.getElementById('savedSearchRail'));
+            renderSavedSearchList(rows, document.getElementById('savedSearchList'));
+            return rows;
+        }
+
+        async function runSavedSearch(searchId) {
+            const row = savedSearchById[searchId];
+            const status = document.getElementById('searchActionStatus');
+            if (!row) return;
+            searchField.value = row.query_text || '';
+            filterCamera.value = row.camera_id || '';
+            filterObject.value = row.object_label || '';
+            filterAfter.value = row.start_ts == null ? '' : formatMMSS(row.start_ts);
+            filterBefore.value = row.end_ts == null ? '' : formatMMSS(row.end_ts);
+            const rerank = row.reranker_backend && row.reranker_backend !== 'rrf' ? row.reranker_backend : 'none';
+            filterRerank.value = [...filterRerank.options].some(option => option.value === rerank) ? rerank : 'none';
+            updateHighlightOverlay(searchField.value);
+            await fetch(`/review/saved-searches/${encodeURIComponent(searchId)}/executed`, { method: 'POST', headers: getHeaders() });
+            if (typeof activeTab !== 'undefined' && activeTab !== 'search') switchTab('search');
+            executeSearch();
+        }
+
+        async function renameSavedSearch(searchId) {
+            const row = savedSearchById[searchId];
+            if (!row) return;
+            const name = window.prompt('Saved search name', row.name || row.query_text || '');
+            if (name == null || !name.trim()) return;
+            const res = await fetch(`/review/saved-searches/${encodeURIComponent(searchId)}`, {
+                method: 'PATCH',
                 headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    query_text: query,
-                    camera_id: filterCamera.value.trim() || null,
-                    object_label: filterObject.value.trim() || null
-                })
+                body: JSON.stringify({ name: name.trim() })
             });
-            loadReviewDesk();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                document.getElementById('searchActionStatus').textContent = apiFailure(data, 'SEARCH_NOT_SAVED');
+                return;
+            }
+            await loadSavedSearches();
+        }
+
+        async function deleteSavedSearch(searchId) {
+            if (!window.confirm('Delete this saved search?')) return;
+            const res = await fetch(`/review/saved-searches/${encodeURIComponent(searchId)}`, {
+                method: 'DELETE',
+                headers: getHeaders()
+            });
+            if (res.status === 401) return triggerLogout();
+            if (!res.ok && res.status !== 204) {
+                const data = await res.json().catch(() => ({}));
+                document.getElementById('searchActionStatus').textContent = apiFailure(data, 'SEARCH_NOT_SAVED');
+                return;
+            }
+            delete savedSearchById[searchId];
+            document.getElementById('searchActionStatus').textContent = 'Saved search deleted.';
+            await loadSavedSearches();
         }
 
         async function bookmarkActiveClip() {
@@ -5019,36 +5728,201 @@
             });
         }
 
-        async function noteActiveClip() {
-            if (!activeClipMeta) return;
-            document.getElementById('noteVideoId').value = activeClipMeta.videoId;
-            document.getElementById('noteTimestamp').value = activeClipMeta.targetTime;
-            switchTab('review');
-            closeClipModal();
+        const evidenceNotes = {};
+
+        function noteErrorMessage(data) {
+            if (data && data.detail && typeof data.detail === 'object') return data.detail.message || data.detail.code || 'Note was not saved.';
+            if (data && typeof data.detail === 'string') return data.detail;
+            return 'Note was not saved.';
         }
 
-        async function saveReviewNote() {
-            const videoId = document.getElementById('noteVideoId').value.trim();
-            const timestamp = Number(document.getElementById('noteTimestamp').value);
-            const body = document.getElementById('noteBody').value.trim();
-            await fetch('/review/notes', {
-                method: 'POST',
+        function clearEvidenceNoteForm() {
+            document.getElementById('evidenceNoteId').value = '';
+            document.getElementById('evidenceNoteVideoId').readOnly = false;
+            document.getElementById('evidenceNoteVideoId').value = '';
+            document.getElementById('evidenceNoteTimestamp').value = '';
+            document.getElementById('evidenceNoteTitle').value = '';
+            document.getElementById('evidenceNoteContent').value = '';
+            document.getElementById('evidenceNoteVideoStatus').textContent = '';
+            document.getElementById('evidenceNoteMessage').textContent = '';
+        }
+
+        function startEvidenceNote(button) {
+            const videoId = button.getAttribute('data-video-id') || '';
+            clearEvidenceNoteForm();
+            document.getElementById('evidenceNoteVideoId').value = videoId;
+            switchTab('review');
+            verifyEvidenceVideo();
+        }
+
+        async function pasteNoteVideoId() {
+            const status = document.getElementById('evidenceNoteVideoStatus');
+            try {
+                const text = (await navigator.clipboard.readText()).trim();
+                document.getElementById('evidenceNoteVideoId').value = text;
+                verifyEvidenceVideo();
+            } catch (err) {
+                status.textContent = 'Clipboard read was blocked. Paste the video ID with the keyboard.';
+            }
+        }
+
+        async function verifyEvidenceVideo() {
+            const status = document.getElementById('evidenceNoteVideoStatus');
+            const videoId = document.getElementById('evidenceNoteVideoId').value.trim();
+            if (!videoId) {
+                status.textContent = '';
+                return;
+            }
+            status.textContent = 'Checking video ID...';
+            const res = await fetch('/videos/' + encodeURIComponent(videoId) + '/note-check', { headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                status.textContent = noteErrorMessage(data);
+                return;
+            }
+            const camera = data.camera_id || '—';
+            const duration = data.duration_display ? ` · ${data.duration_display}` : '';
+            status.textContent = `VIDEO FOUND · CAMERA ${camera}${duration}`;
+            const filter = document.getElementById('noteFilterVideo');
+            if (filter && filter.value.trim() !== data.video_id) {
+                filter.value = data.video_id;
+                loadReviewDesk();
+            }
+        }
+
+        function useCurrentNoteTime() {
+            if (!activeClipMeta) {
+                document.getElementById('evidenceNoteMessage').textContent = 'Open a clip first, then use its current time.';
+                return;
+            }
+            document.getElementById('evidenceNoteVideoId').value = activeClipMeta.videoId;
+            document.getElementById('evidenceNoteTimestamp').value = formatClock(absolutePlayerTime());
+            verifyEvidenceVideo();
+        }
+
+        async function noteActiveClip() {
+            if (!activeClipMeta) return;
+            const seconds = absolutePlayerTime();
+            const videoId = activeClipMeta.videoId;
+            clearEvidenceNoteForm();
+            document.getElementById('evidenceNoteVideoId').value = videoId;
+            document.getElementById('evidenceNoteTimestamp').value = formatClock(seconds);
+            switchTab('review');
+            closeClipModal();
+            verifyEvidenceVideo();
+        }
+
+        async function saveEvidenceNote() {
+            const message = document.getElementById('evidenceNoteMessage');
+            const noteId = document.getElementById('evidenceNoteId').value.trim();
+            const videoId = document.getElementById('evidenceNoteVideoId').value.trim();
+            const timestamp = document.getElementById('evidenceNoteTimestamp').value.trim();
+            const title = document.getElementById('evidenceNoteTitle').value.trim();
+            const content = document.getElementById('evidenceNoteContent').value.trim();
+            message.textContent = '';
+            const payload = noteId
+                ? { timestamp, title, content }
+                : { video_id: videoId, timestamp, title, content };
+            const res = await fetch(noteId ? '/notes/' + encodeURIComponent(noteId) : '/notes', {
+                method: noteId ? 'PATCH' : 'POST',
                 headers: { ...getHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ video_id: videoId, timestamp, body })
+                body: JSON.stringify(payload)
             });
-            document.getElementById('noteBody').value = '';
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                message.textContent = noteErrorMessage(data);
+                return;
+            }
+            clearEvidenceNoteForm();
+            message.textContent = 'Note saved.';
             loadReviewDesk();
+        }
+
+        function editEvidenceNote(noteId) {
+            const note = evidenceNotes[noteId];
+            if (!note) return;
+            document.getElementById('evidenceNoteId').value = note.note_id;
+            document.getElementById('evidenceNoteVideoId').value = note.video_id;
+            document.getElementById('evidenceNoteVideoId').readOnly = true;
+            document.getElementById('evidenceNoteTimestamp').value = note.timestamp_display;
+            document.getElementById('evidenceNoteTitle').value = note.title || '';
+            document.getElementById('evidenceNoteContent').value = note.content || '';
+            verifyEvidenceVideo();
+        }
+
+        async function deleteEvidenceNote(noteId) {
+            if (!window.confirm('Remove this evidence note? The audit record stays.')) return;
+            const res = await fetch('/notes/' + encodeURIComponent(noteId), { method: 'DELETE', headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                window.alert(noteErrorMessage(data));
+                return;
+            }
+            loadReviewDesk();
+        }
+
+        async function copyNoteVideoId(noteId) {
+            const note = evidenceNotes[noteId];
+            if (!note) return;
+            try {
+                await copyText(note.video_id);
+                showCopyToast(document.getElementById('libraryCopyToast'));
+            } catch (err) {
+                window.alert('Could not copy the video ID.');
+            }
+        }
+
+        function openEvidenceFromNote(noteId) {
+            const note = evidenceNotes[noteId];
+            if (!note) return;
+            const timestamp = Number(note.timestamp_seconds);
+            const start = Math.max(0, timestamp - 5);
+            fetch('/notes/' + encodeURIComponent(noteId) + '/opened', { method: 'POST', headers: getHeaders() });
+            openClipPlayer(note.video_id, start, timestamp + 5, timestamp, note.camera_id || 'unknown');
+        }
+
+        async function loadClipNoteMarkers(videoId, start, end) {
+            const box = document.getElementById('analystNoteMarkers');
+            if (!box) return;
+            box.textContent = 'Loading analyst notes...';
+            const res = await fetch('/videos/' + encodeURIComponent(videoId) + '/notes', { headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                box.textContent = 'Analyst notes unavailable.';
+                return;
+            }
+            const notes = (data.notes || []).filter(note => note.timestamp_seconds >= start - 0.05 && note.timestamp_seconds <= end + 0.05);
+            if (!notes.length) {
+                box.textContent = 'No analyst notes in this clip.';
+                return;
+            }
+            box.innerHTML = notes.map(note => {
+                evidenceNotes[note.note_id] = note;
+                const label = note.title || note.content || 'Note';
+                return `<button type="button" class="secondary" style="display:block; margin-top:6px; text-align:left;" onclick="openEvidenceFromNote('${note.note_id}')">${escapeHtml(note.timestamp_display)} · ${escapeHtml(label)}</button>`;
+            }).join('');
         }
 
         async function loadReviewDesk() {
             const searches = await fetch('/review/saved-searches', { headers: getHeaders() }).then(r => r.json());
             const bookmarks = await fetch('/review/bookmarks', { headers: getHeaders() }).then(r => r.json());
-            const notes = await fetch('/review/notes', { headers: getHeaders() }).then(r => r.json());
-            const searchBox = document.getElementById('savedSearchList');
-            searchBox.className = '';
-            searchBox.innerHTML = (searches.searches || []).map(row =>
-                `<div class="card-snippet" style="margin-bottom:8px;"><code class="mono">${escapeHtml(row.query_text)}</code></div>`
-            ).join('') || '<div class="empty-state">No saved searches.</div>';
+            const noteParams = new URLSearchParams();
+            const noteQuery = document.getElementById('noteSearchText');
+            const noteVideo = document.getElementById('noteFilterVideo');
+            const noteCamera = document.getElementById('noteFilterCamera');
+            const noteAuthor = document.getElementById('noteFilterAuthor');
+            const noteStart = document.getElementById('noteFilterStart');
+            const noteEnd = document.getElementById('noteFilterEnd');
+            if (noteQuery && noteQuery.value.trim()) noteParams.set('q', noteQuery.value.trim());
+            if (noteVideo && noteVideo.value.trim()) noteParams.set('video_id', noteVideo.value.trim());
+            if (noteCamera && noteCamera.value.trim()) noteParams.set('camera', noteCamera.value.trim());
+            if (noteAuthor && noteAuthor.value.trim()) noteParams.set('created_by', noteAuthor.value.trim());
+            if (noteStart && noteStart.value.trim()) noteParams.set('start_ts', String(parseSeconds(noteStart.value)));
+            if (noteEnd && noteEnd.value.trim()) noteParams.set('end_ts', String(parseSeconds(noteEnd.value)));
+            const noteResponse = await fetch('/notes?' + noteParams.toString(), { headers: getHeaders() });
+            const notes = await noteResponse.json().catch(() => ({}));
+            renderSavedSearchList(searches.searches || [], document.getElementById('savedSearchList'));
+            renderSavedSearchList(searches.searches || [], document.getElementById('savedSearchRail'));
             const bookBox = document.getElementById('bookmarkList');
             bookBox.className = '';
             bookBox.innerHTML = (bookmarks.bookmarks || []).map(row =>
@@ -5056,9 +5930,272 @@
             ).join('') || '<div class="empty-state">No bookmarks.</div>';
             const noteBox = document.getElementById('noteList');
             noteBox.className = '';
-            noteBox.innerHTML = (notes.notes || []).map(row =>
-                `<div class="card-snippet" style="margin-bottom:8px;">${escapeHtml(row.video_id)} @ ${row.timestamp}s — ${escapeHtml(row.body)}</div>`
-            ).join('') || '<div class="empty-state">No notes.</div>';
+            if (!noteResponse.ok) {
+                noteBox.innerHTML = `<div class="empty-state">${escapeHtml(noteErrorMessage(notes))}</div>`;
+                return;
+            }
+            noteBox.innerHTML = (notes.notes || []).map(row => {
+                evidenceNotes[row.note_id] = row;
+                const actions = `<button type="button" class="secondary" onclick="openEvidenceFromNote('${row.note_id}')">Open evidence</button>
+                    <button type="button" class="secondary" onclick="copyNoteVideoId('${row.note_id}')">Copy video ID</button>`
+                    + (row.can_edit ? `<button type="button" class="secondary" onclick="editEvidenceNote('${row.note_id}')">Edit</button>
+                    <button type="button" class="danger" onclick="deleteEvidenceNote('${row.note_id}')">Delete</button>` : '');
+                return `<article class="evidence-note-card">
+                    <div class="recon-meta">EVIDENCE NOTE</div>
+                    <div class="mono" title="${escapeHtml(row.video_id)}">VIDEO ${escapeHtml(shortVideoId(row.video_id))}</div>
+                    <div class="mono">TIME ${escapeHtml(row.timestamp_display)}</div>
+                    <div style="margin-top:6px; font-weight:700;">${escapeHtml(row.title || 'Untitled')}</div>
+                    <div style="white-space:pre-wrap;">${escapeHtml(row.content || '')}</div>
+                    <div class="search-hint">AUTHOR ${escapeHtml(row.created_by || '—')} · ${escapeHtml(row.created_at || '')}</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">${actions}</div>
+                </article>`;
+            }).join('') || '<div class="empty-state">No notes for this video.</div>';
+        }
+
+        let reconstructionPoll = null;
+        let activeReconstruction = null;
+        const RECON_STAGES = [
+            ['detecting', 'DETECTING FACE'],
+            ['tracking', 'TRACKING'],
+            ['selecting', 'FRAME SELECTION'],
+            ['reconstructing', 'RECONSTRUCTING'],
+            ['generating_mesh', 'MESH EXPORT'],
+            ['rendering', 'RENDERING PREVIEW']
+        ];
+
+        function reconstructionClock(seconds) {
+            const value = Number(seconds) || 0;
+            const mins = Math.floor(value / 60);
+            const secs = (value % 60).toFixed(1).padStart(4, '0');
+            return `${String(mins).padStart(2, '0')}:${secs}`;
+        }
+
+        async function startReconstruction(videoId) {
+            const id = videoId || document.getElementById('reconVideoId').value.trim();
+            if (!id) return;
+            switchTab('reconstruct');
+            document.getElementById('reconVideoId').value = id;
+            const res = await fetch('/3d-face/jobs', {
+                method: 'POST',
+                headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_id: id })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showReconstructionError(data);
+                return;
+            }
+            openReconstruction(data.job_id);
+        }
+
+        function openReconstruction(jobId) {
+            activeReconstruction = jobId;
+            if (reconstructionPoll) clearInterval(reconstructionPoll);
+            refreshReconstruction();
+            reconstructionPoll = setInterval(refreshReconstruction, 1500);
+        }
+
+        async function refreshReconstruction() {
+            if (!activeReconstruction) return;
+            const res = await fetch(`/3d-face/jobs/${activeReconstruction}`, { headers: getHeaders() });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showReconstructionError(data);
+                clearInterval(reconstructionPoll);
+                return;
+            }
+            renderReconstruction(data);
+            if (data.status === 'complete' || data.status === 'failed' || data.status === 'expired') {
+                clearInterval(reconstructionPoll);
+                reconstructionPoll = null;
+            }
+        }
+
+        function renderReconstruction(data) {
+            const summary = data.summary || {};
+            document.getElementById('reconJob').innerText = data.job_id || '—';
+            document.getElementById('reconStatus').innerText = reconstructionStatusText(data);
+            document.getElementById('reconTrack').innerText = data.track_id || '—';
+            const quality = data.quality_label ? `${data.quality_label} ${data.quality_score != null ? Number(data.quality_score).toFixed(2) : ''}` : '—';
+            document.getElementById('reconQuality').innerText = data.status === 'complete' ? quality : '—';
+            document.getElementById('reconExpires').innerText = data.expires_at ? data.expires_at.slice(0, 10) : '—';
+            document.getElementById('reconDelete').classList.toggle('hidden', currentRole !== 'admin' || data.status === 'deleted');
+            document.getElementById('reconStages').innerText = RECON_STAGES.map(([key, label]) => {
+                const state = stageState(data, key);
+                return `${label}  ${state}`;
+            }).join('   ');
+            if (data.status === 'failed' || data.status === 'expired') showReconstructionError(data);
+            else document.getElementById('reconError').classList.add('hidden');
+            const frames = summary.frames || [];
+            const observed = frames.length ? `${reconstructionClock(frames[0].timestamp)} → ${reconstructionClock(frames[frames.length - 1].timestamp)}` : '—';
+            document.getElementById('reconAnalysis').innerHTML = `
+                <div>FACE QUALITY ${summary.frames ? meanFrame(summary.frames) : '—'}</div>
+                <div>SHAPE CONSISTENCY ${escapeHtml(data.shape_consistency_label || '—')} ${data.shape_consistency != null ? Number(data.shape_consistency).toFixed(2) : ''}</div>
+                <div>POSE COVERAGE ${escapeHtml(data.pose_coverage || '—')}</div>
+                <div>OBSERVED ${observed}</div>
+                <div>SELECTED FRAMES ${summary.selected_frame_count || frames.length || 0}</div>
+                <div>INFERENCE DEVICE ${(summary.device || '—').toUpperCase()}</div>
+                <div>ENGINE ${escapeHtml(summary.engine || '—')} ${escapeHtml(summary.deca_version || '')}</div>
+                <div>${escapeHtml(summary.engine_note || '')}</div>
+            `;
+            const timings = summary.timings || {};
+            document.getElementById('reconTechnical').innerHTML = `
+                <div>Shape: ${summary.vertex_count ? 'available' : 'unavailable'}</div>
+                <div>Expression: ${summary.expression_available ? 'available' : 'unavailable'}</div>
+                <div>Pose: ${summary.pose_parameters_available ? 'available' : 'unavailable'}</div>
+                <div>Camera: ${summary.camera_parameters_available ? 'available' : 'unavailable'}</div>
+                <div>Texture: ${summary.texture_available ? 'available' : 'unavailable'}</div>
+                <div>FACE SCAN ${timings.face_scan_seconds ?? '—'} sec</div>
+                <div>TRACKING ${timings.tracking_seconds ?? '—'} sec</div>
+                <div>FRAME SELECTION ${timings.frame_selection_seconds ?? '—'} sec</div>
+                <div>RECONSTRUCTION ${timings.reconstruction_seconds ?? '—'} sec</div>
+                <div>EXPORT ${timings.export_seconds ?? '—'} sec</div>
+                <div>TOTAL ${timings.total_seconds ?? '—'} sec</div>
+            `;
+            document.getElementById('reconFrames').innerHTML = frames.map((frame, index) => `
+                <button type="button" class="recon-frame" onclick="selectReconstructionFrame(${index}, ${Number(frame.yaw) || 0})">
+                    <img alt="Source frame ${index + 1} ${escapeHtml(frame.role || '')}" data-frame="${index}">
+                    <strong>FRAME ${String(index + 1).padStart(2, '0')}</strong><br>
+                    <small>${escapeHtml((frame.role || '').toUpperCase())}<br>${reconstructionClock(frame.timestamp)}<br>Quality ${Number(frame.quality_score || 0).toFixed(2)}</small>
+                </button>
+            `).join('') || '<div class="empty-state">No source frames yet.</div>';
+            frames.forEach((_, index) => loadReconstructionImage(`/3d-face/jobs/${data.job_id}/frames/${index}`, `[data-frame="${index}"]`));
+            document.getElementById('reconTimeline').innerHTML = (summary.timeline || []).map(event =>
+                `<button type="button" class="secondary" style="margin:0 8px 8px 0;" onclick="openReconstructionClip(${Number(event.timestamp) || 0})">${reconstructionClock(event.timestamp)} ${escapeHtml(event.label || '')}</button>`
+            ).join('');
+            const expressionReady = !!(summary.expression_available);
+            document.getElementById('exprCanonical').disabled = !expressionReady;
+            document.getElementById('exprSource').disabled = !expressionReady;
+            if (data.status === 'complete') loadReconstructionModel(data.job_id, 'mesh.glb');
+        }
+
+        function reconstructionStatusText(data) {
+            if (data.status === 'complete') return 'COMPLETE';
+            if (data.status === 'failed') return 'FAILED';
+            if (data.status === 'expired') return 'EXPIRED';
+            if (data.status === 'queued') return 'QUEUED';
+            return `PROCESSING · ${(data.stage || 'running').replaceAll('_', ' ').toUpperCase()}`;
+        }
+
+        function stageState(data, key) {
+            const order = RECON_STAGES.map(row => row[0]);
+            if (data.status === 'complete') return 'COMPLETE';
+            if (data.status === 'failed' || data.status === 'expired') return data.stage === key ? data.status.toUpperCase() : '—';
+            const current = order.indexOf(data.stage);
+            const mine = order.indexOf(key);
+            if (current > mine) return 'COMPLETE';
+            if (current === mine) return 'RUNNING';
+            return 'WAITING';
+        }
+
+        function meanFrame(frames) {
+            if (!frames.length) return '—';
+            const value = frames.reduce((sum, frame) => sum + Number(frame.quality_score || 0), 0) / frames.length;
+            return value.toFixed(2);
+        }
+
+        function showReconstructionError(data) {
+            const box = document.getElementById('reconError');
+            const detail = data.detail || data;
+            const message = detail.error_message || detail.message || (typeof detail === 'string' ? detail : 'The reconstruction could not be opened.');
+            box.innerText = message;
+            box.classList.remove('hidden');
+        }
+
+        async function setReconstructionExpression(kind) {
+            if (!activeReconstruction) return;
+            await loadReconstructionModel(activeReconstruction, kind === 'source' ? 'mesh_source.glb' : 'mesh.glb', true);
+        }
+
+        async function loadReconstructionModel(jobId, fileName, force) {
+            if (!window.EvidenceReconstruction) {
+                showReconstructionError({ message: 'The 3D viewer script did not load.' });
+                return;
+            }
+            const file = fileName || 'mesh.glb';
+            const host = document.getElementById('reconViewport');
+            const token = `${jobId}:${file}`;
+            if (!force && (host.dataset.loaded === token || host.dataset.loading === token)) return;
+            host.dataset.loading = token;
+            window.EvidenceReconstruction.mount(host);
+            const res = await fetch(`/3d-face/jobs/${jobId}/${file}`, { headers: getHeaders() });
+            if (!res.ok) {
+                host.dataset.loading = '';
+                return;
+            }
+            const info = await window.EvidenceReconstruction.loadBuffer(await res.arrayBuffer());
+            host.dataset.loaded = token;
+            host.dataset.loading = '';
+            document.getElementById('modeTextured').disabled = !info.textureAvailable;
+        }
+
+        function setReconstructionMode(mode) {
+            if (window.EvidenceReconstruction) window.EvidenceReconstruction.setMode(mode);
+        }
+
+        function setReconstructionView(name) {
+            if (window.EvidenceReconstruction) window.EvidenceReconstruction.setView(name);
+        }
+
+        async function selectReconstructionFrame(index, yaw) {
+            if (!activeReconstruction) return;
+            await loadReconstructionImage(`/3d-face/jobs/${activeReconstruction}/frames/${index}`, '#reconCompareSource');
+            const view = yaw <= -20 ? 'left' : yaw >= 20 ? 'right' : 'front';
+            setReconstructionView(view);
+            document.getElementById('reconCompareNote').innerText = 'Approximate view only. The reconstruction is not aligned pixel for pixel with the source frame.';
+        }
+
+        async function loadReconstructionImage(url, selector) {
+            const res = await fetch(url, { headers: getHeaders() });
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const target = document.querySelector(selector);
+            if (!target) return;
+            if (target.dataset.objectUrl) URL.revokeObjectURL(target.dataset.objectUrl);
+            const objectUrl = URL.createObjectURL(blob);
+            target.dataset.objectUrl = objectUrl;
+            target.src = objectUrl;
+        }
+
+        async function downloadReconstruction(kind) {
+            if (!activeReconstruction) return;
+            const path = kind === 'metadata' ? 'metadata' : kind;
+            const res = await fetch(`/3d-face/jobs/${activeReconstruction}/${path}`, { headers: getHeaders() });
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = kind === 'metadata' ? 'metadata.json' : kind;
+            link.click();
+        }
+
+        function openReconstructionClip(timestamp) {
+            const videoId = document.getElementById('reconVideoId').value.trim();
+            if (!videoId || typeof openClipPlayer !== 'function') return;
+            const start = Math.max(0, timestamp - 2);
+            openClipPlayer(videoId, start, timestamp + 2, timestamp, '');
+        }
+
+        async function deleteReconstruction() {
+            if (!activeReconstruction || currentRole !== 'admin') return;
+            const res = await fetch(`/3d-face/jobs/${activeReconstruction}`, { method: 'DELETE', headers: getHeaders() });
+            if (res.ok) {
+                document.getElementById('reconStatus').innerText = 'DELETED';
+                if (window.EvidenceReconstruction) window.EvidenceReconstruction.destroy();
+            }
+        }
+
+        async function loadReconstructionList() {
+            const res = await fetch('/3d-face/jobs', { headers: getHeaders() });
+            if (!res.ok) return;
+            const rows = await res.json();
+            document.getElementById('reconJobList').innerHTML = rows.map(row => `
+                <div class="card-snippet" style="margin-bottom:8px;">
+                    <div>TRACK ${escapeHtml(row.track_id || '01')} · ${escapeHtml(row.job_id)}</div>
+                    <div class="recon-meta">${escapeHtml((row.status || '').toUpperCase())} · QUALITY ${escapeHtml(row.quality_label || '—')}</div>
+                    <button type="button" class="secondary" onclick="openReconstruction('${row.job_id}')">View</button>
+                </div>
+            `).join('') || '<div class="empty-state">No reconstruction jobs.</div>';
         }
 
         // ------------------ RUN PAGE LOAD INITIALIZATION ------------------
