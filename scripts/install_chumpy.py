@@ -5,10 +5,12 @@ environment does not contain pip, so `pip install chumpy==0.70` fails with
 ModuleNotFoundError: No module named 'pip'.
 """
 
+import json
 import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
 SETUP = """\
@@ -31,24 +33,21 @@ def ensure_pip() -> None:
     )
 
 
+def download_sdist(destination: Path) -> Path:
+    """Fetch the sdist over HTTP. pip download builds it and runs setup.py."""
+    with urllib.request.urlopen("https://pypi.org/pypi/chumpy/0.70/json", timeout=60) as response:
+        metadata = json.load(response)
+    sdist = next(item for item in metadata["urls"] if item["packagetype"] == "sdist")
+    archive = destination / sdist["filename"]
+    urllib.request.urlretrieve(sdist["url"], archive)
+    return archive
+
+
 def main() -> None:
     ensure_pip()
     with tempfile.TemporaryDirectory() as temporary:
         download_dir = Path(temporary)
-        subprocess.check_call(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "download",
-                "chumpy==0.70",
-                "--no-binary=:all:",
-                "--no-deps",
-                "-d",
-                str(download_dir),
-            ]
-        )
-        archive = next(download_dir.glob("chumpy-*.tar.gz"))
+        archive = download_sdist(download_dir)
         with tarfile.open(archive) as package:
             extract = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
             package.extractall(download_dir, **extract)
