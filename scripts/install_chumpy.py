@@ -23,7 +23,16 @@ setup(
 """
 
 
+def ensure_pip() -> None:
+    """Install pip into this interpreter before any download or build."""
+    subprocess.check_call([sys.executable, "-m", "ensurepip"])
+    subprocess.check_call(
+        [sys.executable, "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"]
+    )
+
+
 def main() -> None:
+    ensure_pip()
     with tempfile.TemporaryDirectory() as temporary:
         download_dir = Path(temporary)
         subprocess.check_call(
@@ -45,7 +54,9 @@ def main() -> None:
             package.extractall(download_dir, **extract)
         source = next(path for path in download_dir.iterdir() if path.is_dir() and path.name.startswith("chumpy-"))
         (source / "setup.py").write_text(SETUP, encoding="utf-8")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", str(source)])
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "install", "--no-build-isolation", str(source)]
+        )
 
 
 if __name__ == "__main__":
