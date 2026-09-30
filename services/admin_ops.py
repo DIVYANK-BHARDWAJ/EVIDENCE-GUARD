@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import glob
+import shutil
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -15,14 +16,25 @@ from common.models import (
     AudioTranscript,
     Camera,
     CameraTransition,
+    CaseNote,
+    CaseTimelineClip,
+    ClipBookmark,
+    ComparisonSession,
     DetectedObject,
     EmailVerificationChallenge,
+    EvidenceExport,
+    EvidenceNote,
     FaceProfile,
+    FaceReconstructionJob,
     LoginChallenge,
+    MetadataRevision,
+    PersonObservation,
+    ReviewNote,
     User,
     UserCameraAccess,
     Video,
     VideoEvent,
+    VideoProcessingStage,
 )
 
 CAMERA_ID_MIN = 2
@@ -173,44 +185,140 @@ def camera_evidence_counts(db: Session, camera_id: str) -> dict[str, int]:
 
 
 def delete_camera_evidence(db, qdrant, camera_id: str) -> dict:
-    """Remove evidence for one camera. Other cameras and the vector collection stay."""
-    counts = camera_evidence_counts(db, camera_id)
-    video_ids = [row.id for row in db.query(Video.id).filter(Video.camera_id == camera_id).all()]
-    try:
-        from qdrant_client.models import FieldCondition, Filter, FilterSelector, MatchValue
+    """Remove evidence for one registered camera. Other cameras and the vector collection stay."""
+    videos = db.query(Video).filter(Video.camera_id == camera_id).all()
+    return delete_indexed_videos(db, qdrant, videos, camera_id=camera_id, drop_transitions=True)
 
-        qdrant.delete(
-            collection_name="video_frames",
-            points_selector=FilterSelector(
-                filter=Filter(must=[FieldCondition(key="camera_id", match=MatchValue(value=camera_id))])
-            ),
-        )
-    except Exception:
-        reject(502, "VECTOR_CLEANUP_FAILED", "Vector cleanup failed. Evidence records were left in place.")
 
-    file_errors = []
-    removed_files = []
-    for video_id in video_ids:
-        for path in glob.glob(f"uploads/{video_id}.*") + glob.glob(f"uploads/cache/*{video_id}*"):
-            try:
-                os.remove(path)
-                removed_files.append(os.path.basename(path))
-            except OSError:
-                file_errors.append(os.path.basename(path))
-
+def delete_indexed_videos(db, qdrant, videos: list[Video], *, camera_id: str | None = None, drop_transitions: bool = False) -> dict:
+    """Remove source files, index rows, and vectors for these videos. Other videos stay."""
+    video_ids = [video.id for video in videos]
+    detections = transcripts = events = 0
     if video_ids:
-        db.query(DetectedObject).filter(DetectedObject.video_id.in_(video_ids)).delete(synchronize_session=False)
-        db.query(AudioTranscript).filter(AudioTranscript.video_id.in_(video_ids)).delete(synchronize_session=False)
-        db.query(VideoEvent).filter(VideoEvent.video_id.in_(video_ids)).delete(synchronize_session=False)
-        db.query(Video).filter(Video.id.in_(video_ids)).delete(synchronize_session=False)
-    db.query(CameraTransition).filter(
-        or_(CameraTransition.source_camera_id == camera_id, CameraTransition.target_camera_id == camera_id)
-    ).delete(synchronize_session=False)
+        detections = db.query(DetectedObject).filter(DetectedObject.video_id.in_(video_ids)).count()
+        transcripts = db.query(AudioTranscript).filter(AudioTranscript.video_id.in_(video_ids)).count()
+        events = db.query(VideoEvent).filter(VideoEvent.video_id.in_(video_ids)).count()
+    transitions = 0
+    if drop_transitions and camera_id:
+        transitions = db.query(CameraTransition).filter(
+            or_(CameraTransition.source_camera_id == camera_id, CameraTransition.target_camera_id == camera_id)
+        ).count()
+    if camera_id:
+        _drop_vectors(qdrant, camera_id=camera_id)
+    if video_ids:
+        _drop_vectors(qdrant, video_ids=video_ids)
+    removed_files, file_errors = _remove_video_files(db, video_ids)
+    _delete_video_rows(db, video_ids)
+    if drop_transitions and camera_id:
+        db.query(CameraTransition).filter(
+            or_(CameraTransition.source_camera_id == camera_id, CameraTransition.target_camera_id == camera_id)
+        ).delete(synchronize_session=False)
     db.commit()
-    result = {**counts, "files_removed": len(removed_files), "files_failed": file_errors}
+    result = {
+        "videos": len(video_ids),
+        "detections": detections,
+        "transcripts": transcripts,
+        "events": events,
+        "transitions": transitions,
+        "files_removed": len(removed_files),
+        "files_failed": file_errors,
+    }
     if file_errors:
         reject(502, "DATABASE_OPERATION_FAILED", "Evidence rows were removed, but some files could not be deleted.")
     return result
+
+
+def _drop_vectors(qdrant, *, video_ids: list[str] | None = None, camera_id: str | None = None) -> None:
+    from qdrant_client.models import FieldCondition, Filter, FilterSelector, MatchAny, MatchValue
+
+    if camera_id is not None:
+        condition = FieldCondition(key="camera_id", match=MatchValue(value=camera_id))
+    elif video_ids:
+        condition = FieldCondition(key="video_id", match=MatchAny(any=list(video_ids)))
+    else:
+        return
+    try:
+        qdrant.delete(
+            collection_name="video_frames",
+            points_selector=FilterSelector(filter=Filter(must=[condition])),
+        )
+    except Exception as exc:
+        text = str(exc).lower()
+        if "not found" in text or "does not exist" in text or "doesn't exist" in text:
+            return
+        reject(502, "VECTOR_CLEANUP_FAILED", "Vector cleanup failed. Evidence records were left in place.")
+
+
+def _remove_video_files(db: Session, video_ids: list[str]) -> tuple[list[str], list[str]]:
+    removed = []
+    failed = []
+    for video_id in video_ids:
+        paths = (
+            glob.glob(f"uploads/{video_id}.*")
+            + glob.glob(f"uploads/audio_{video_id}.*")
+            + glob.glob(f"uploads/cache/*{video_id}*")
+        )
+        for path in paths:
+            _unlink(path, removed, failed)
+    if video_ids:
+        jobs = db.query(FaceReconstructionJob).filter(FaceReconstructionJob.video_id.in_(video_ids)).all()
+        from services.reconstruction_jobs import job_dir
+
+        for job in jobs:
+            shutil.rmtree(job_dir(job), ignore_errors=True)
+        exports = db.query(EvidenceExport).filter(EvidenceExport.video_id.in_(video_ids)).all()
+        for row in exports:
+            _unlink_under(os.path.join("uploads", "exports"), row.artifact_path, removed, failed)
+    return removed, failed
+
+
+def _unlink(path: str, removed: list[str], failed: list[str]) -> None:
+    try:
+        os.remove(path)
+        removed.append(os.path.basename(path))
+    except OSError:
+        failed.append(os.path.basename(path))
+
+
+def _unlink_under(root: str, path: str | None, removed: list[str], failed: list[str]) -> None:
+    if not path:
+        return
+    base = os.path.abspath(root)
+    candidate = os.path.abspath(path)
+    try:
+        if os.path.commonpath([base, candidate]) != base or not os.path.isfile(candidate):
+            return
+    except ValueError:
+        return
+    _unlink(candidate, removed, failed)
+
+
+def _delete_video_rows(db: Session, video_ids: list[str]) -> None:
+    if not video_ids:
+        return
+    for model in (
+        DetectedObject,
+        AudioTranscript,
+        VideoEvent,
+        VideoProcessingStage,
+        ClipBookmark,
+        ReviewNote,
+        PersonObservation,
+        CaseTimelineClip,
+        EvidenceExport,
+        MetadataRevision,
+        FaceReconstructionJob,
+        EvidenceNote,
+    ):
+        db.query(model).filter(model.video_id.in_(video_ids)).delete(synchronize_session=False)
+    db.query(ComparisonSession).filter(
+        or_(ComparisonSession.left_video_id.in_(video_ids), ComparisonSession.right_video_id.in_(video_ids))
+    ).delete(synchronize_session=False)
+    db.query(CaseNote).filter(CaseNote.video_id.in_(video_ids)).update(
+        {CaseNote.video_id: None},
+        synchronize_session=False,
+    )
+    db.query(Video).filter(Video.id.in_(video_ids)).delete(synchronize_session=False)
 
 
 def cleanup_expired_challenges(db: Session) -> dict[str, int]:

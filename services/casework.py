@@ -10,6 +10,8 @@ import io
 import json
 import os
 import secrets
+import subprocess
+import uuid
 import zipfile
 from datetime import datetime, timedelta
 
@@ -281,6 +283,50 @@ def _source_path(video_id: str) -> str | None:
     return matches[0] if matches else None
 
 
+def _cut_timestamped_clip(video_id: str, start_ts: float, end_ts: float) -> bytes:
+    """Cut the requested window, reusing the playback clip cache when it already exists."""
+    source = _source_path(video_id)
+    if not source:
+        raise CaseworkError(404, "Raw video file not found")
+    start = max(0.0, float(start_ts))
+    duration = float(end_ts) - start
+    if duration <= 0:
+        raise CaseworkError(400, "Export clip needs a positive duration")
+    cache_dir = os.path.abspath(os.path.join("uploads", "cache"))
+    os.makedirs(cache_dir, exist_ok=True)
+    cache_path = os.path.join(cache_dir, f"{video_id}_{start:.2f}_{duration:.2f}.mp4")
+    if os.path.isfile(cache_path) and os.path.getsize(cache_path) > 0:
+        with open(cache_path, "rb") as handle:
+            return handle.read()
+    tmp_path = f"{cache_path}.{uuid.uuid4().hex}.part"
+    command = [
+        "ffmpeg", "-y",
+        "-ss", str(start),
+        "-i", source,
+        "-t", str(duration),
+        "-c:v", "libx264",
+        "-c:a", "aac",
+        "-preset", "superfast",
+        "-movflags", "+faststart",
+        "-f", "mp4",
+        tmp_path,
+    ]
+    try:
+        completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        if completed.returncode != 0 or not os.path.isfile(tmp_path):
+            print(f"FFmpeg error: {completed.stderr.decode(errors='replace').strip()}")
+            raise CaseworkError(500, "Failed to cut the timestamped clip")
+        os.replace(tmp_path, cache_path)
+        with open(cache_path, "rb") as handle:
+            return handle.read()
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
 def _safe_under(root: str, path: str) -> str:
     full = os.path.abspath(path)
     if os.path.commonpath([root, full]) != root or not os.path.isfile(full):
@@ -355,9 +401,10 @@ def create_export(db, user: User, body: dict) -> dict:
     os.makedirs(EXPORT_ROOT, exist_ok=True)
     artifact = os.path.join(EXPORT_ROOT, f"{row.id}.zip")
     source = _source_path(video.id)
+    clip_bytes = _cut_timestamped_clip(video.id, start_ts, end_ts)
     with zipfile.ZipFile(artifact, "w", compression=zipfile.ZIP_DEFLATED) as package:
         package.writestr(
-            "WATERMARK.txt",
+            "report.txt",
             "\n".join([
                 mark,
                 f"ANALYST {user.username}",
@@ -368,14 +415,12 @@ def create_export(db, user: User, body: dict) -> dict:
                 f"TIMESTAMP {source_ts}",
                 f"RANGE {start_ts}-{end_ts}",
                 f"REASON {reason}",
+                "CLIP clip.mp4",
                 EXPORT_POLICY,
                 AI_DISCLAIMER,
             ]),
         )
-        package.writestr(
-            "CLIP.txt",
-            f"video_id={video.id}\ncamera_id={video.camera_id}\nsource_ts={source_ts}\nstart={start_ts}\nend={end_ts}\n",
-        )
+        package.writestr("clip.mp4", clip_bytes)
         if export_original and source:
             package.write(source, arcname=os.path.basename(source))
     digest = hashlib.sha256(open(artifact, "rb").read()).hexdigest()

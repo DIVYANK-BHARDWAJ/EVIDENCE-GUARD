@@ -45,12 +45,37 @@ class EmailService:
             html=_email_change_html(full_name, username, to_email, code),
         )
 
-    def send_account_approved(self, *, to_email: str, full_name: str, username: str) -> None:
+    def send_account_approved(self, *, to_email: str, full_name: str, username: str, approved_role: str = "") -> None:
         self._send(
             to_email=to_email,
             subject="EvidenceGuard // Operator Access Approved",
-            text=_approved_text(full_name, username),
-            html=_approved_html(full_name, username),
+            text=_approved_text(full_name, username, approved_role),
+            html=_approved_html(full_name, username, approved_role),
+        )
+
+    def send_operator_approval_required(
+        self,
+        *,
+        to_email: str,
+        full_name: str,
+        username: str,
+        email_mask: str,
+        requested_role: str,
+        review_link: str,
+    ) -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Operator Approval Required",
+            text=_approval_request_text(full_name, username, email_mask, requested_role, review_link),
+            html=_approval_request_html(full_name, username, email_mask, requested_role, review_link),
+        )
+
+    def send_account_rejected(self, *, to_email: str, full_name: str, username: str, reason: str = "") -> None:
+        self._send(
+            to_email=to_email,
+            subject="EvidenceGuard // Operator Request Not Approved",
+            text=_rejected_account_text(full_name, username, reason),
+            html=_rejected_account_html(full_name, username, reason),
         )
 
     def send_face_review_request(
@@ -306,12 +331,17 @@ def _email_change_text(full_name: str, username: str, email: str, code: str) -> 
     )
 
 
-def _approved_text(full_name: str, username: str) -> str:
+def _approved_text(full_name: str, username: str, approved_role: str = "") -> str:
+    role_line = f"APPROVED ROLE\n{approved_role.upper()}\n\n" if approved_role else ""
     return (
-        "EVIDENCEGUARD\nOPERATOR ACCESS APPROVED\n\n"
+        "EVIDENCEGUARD\nSECURE ACCESS CONTROL\n\n"
+        "ACCOUNT APPROVED\n\n"
         f"Hello {full_name},\n\n"
-        f"Operator {username} is cleared for EvidenceGuard.\n"
-        "Sign in with your password, the email code, and Face ID.\n"
+        "Your EvidenceGuard operator account has been approved.\n\n"
+        f"{role_line}"
+        "ACCOUNT STATUS\nACTIVE\n\n"
+        f"Operator {username} can now sign in to EvidenceGuard.\n"
+        "Every login will still require secure email verification.\n"
     )
 
 
@@ -409,14 +439,17 @@ def _email_change_html(full_name: str, username: str, email: str, code: str) -> 
     )
 
 
-def _approved_html(full_name: str, username: str) -> str:
+def _approved_html(full_name: str, username: str, approved_role: str = "") -> str:
+    role_row = _row("APPROVED ROLE", _esc(approved_role.upper())) if approved_role else ""
     body = (
         f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">Your EvidenceGuard operator account has been approved. You can sign in. Every login still requires the email code.</p>"
         '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:8px 0 16px;background:#07110c;border:1px solid #1f6b45;">'
         '<tr><td style="padding:16px;text-align:center;color:#3dff9a;font-family:Consolas,Courier,monospace;letter-spacing:2px;font-size:13px;">CLEARANCE GRANTED</td></tr>'
         "</table>"
         '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
         + _row("OPERATOR", _esc(username))
+        + role_row
         + _row("STATE", "ACTIVE")
         + _row("ENTRY", "PASSWORD + EMAIL CODE + FACE ID")
         + "</table>"
@@ -429,6 +462,79 @@ def _approved_html(full_name: str, username: str) -> str:
         title="Operator access approved",
         body=body,
         footer="EVIDENCEGUARD // AUTHORIZED OPERATOR",
+    )
+
+
+def _approval_request_text(full_name: str, username: str, email_mask: str, requested_role: str, review_link: str) -> str:
+    return (
+        "EVIDENCEGUARD\nADMIN ACCESS CONTROL\n\n"
+        "NEW OPERATOR REQUEST\n\n"
+        f"NAME\n{full_name}\n\n"
+        f"USERNAME\n{username}\n\n"
+        f"EMAIL\n{email_mask}\n\n"
+        f"REQUESTED ROLE\n{requested_role}\n\n"
+        "EMAIL STATUS\nVERIFIED\n\n"
+        "ACCOUNT STATUS\nPENDING APPROVAL\n\n"
+        "Sign in as an administrator before opening the review. This message does not approve the account.\n"
+        f"REVIEW ACCESS REQUEST\n{review_link}\n"
+    )
+
+
+def _approval_request_html(full_name: str, username: str, email_mask: str, requested_role: str, review_link: str) -> str:
+    body = (
+        "<p style=\"margin:0 0 12px;\">A new operator verified their email and is waiting for access.</p>"
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        + _row("NAME", _esc(full_name))
+        + _row("USERNAME", _esc(username))
+        + _row("EMAIL", _esc(email_mask))
+        + _row("REQUESTED ROLE", _esc(requested_role))
+        + _row("EMAIL STATUS", "VERIFIED")
+        + _row("STATUS", "PENDING APPROVAL")
+        + "</table>"
+        + f'<p style="margin:16px 0 0;"><a href="{_esc(review_link)}" style="color:#3dff9a;">REVIEW ACCESS REQUEST</a></p>'
+        + '<p style="margin:12px 0 0;color:#8ea198;">The link opens EvidenceGuard. It does not approve the account. An administrator session is still required.</p>'
+    )
+    return _frame(
+        page="#100d07",
+        card="#16130e",
+        accent="#ffb020",
+        kicker="ACCESS REQUEST",
+        title="Operator approval required",
+        body=body,
+        footer="EVIDENCEGUARD // ADMIN ACCESS CONTROL",
+    )
+
+
+def _rejected_account_text(full_name: str, username: str, reason: str) -> str:
+    reason_line = f"\nNOTE\n{reason}\n" if reason else ""
+    return (
+        "EVIDENCEGUARD\nSECURE ACCESS CONTROL\n\n"
+        f"Hello {full_name},\n\n"
+        f"The operator request for {username} was not approved.\n"
+        "The account is not active."
+        f"{reason_line}"
+    )
+
+
+def _rejected_account_html(full_name: str, username: str, reason: str) -> str:
+    reason_row = _row("NOTE", _esc(reason)) if reason else ""
+    body = (
+        f"<p style=\"margin:0 0 12px;\">Hello {_esc(full_name)},</p>"
+        "<p style=\"margin:0 0 12px;\">An administrator did not approve this operator request. The account is not active.</p>"
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        + _row("OPERATOR", _esc(username))
+        + _row("STATUS", "NOT APPROVED")
+        + reason_row
+        + "</table>"
+    )
+    return _frame(
+        page="#140808",
+        card="#1a1010",
+        accent="#f87171",
+        kicker="ACCESS DESK",
+        title="Operator request not approved",
+        body=body,
+        footer="EVIDENCEGUARD // SECURE ACCESS CONTROL",
     )
 
 

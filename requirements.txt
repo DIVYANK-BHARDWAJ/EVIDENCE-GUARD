@@ -22,6 +22,10 @@ transformers>=4.35.0,<5.0.0  # CLIP get_text_features/get_image_features return 
 opencv-python-headless>=4.8.1
 openai-whisper>=20231106
 Pillow>=10.0.1
+yacs==0.1.8
+scikit-image>=0.22
+# chumpy==0.70 is installed by scripts/install_chumpy.py before this file.
+# Its own setup.py imports pip, which is absent from pip's isolated build env.
 ultralytics>=8.0.0
 
 # Operator face login only. Not used by the evidence indexing pipeline.

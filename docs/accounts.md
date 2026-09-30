@@ -4,9 +4,15 @@ EvidenceGuard stores operator identities in PostgreSQL through SQLAlchemy. `DATA
 
 ## Registration
 
-`POST /auth/register` creates a `viewer` with `account_status=pending_email_verification`. The request schema rejects a client-supplied role. The password is stored as a PBKDF2 hash. Brevo sends a 6-digit verification code. `POST /auth/register/verify-email` marks the email verified.
+`POST /auth/register` accepts `requested_role` of `viewer`, `analyst`, or `investigator`. The default is `viewer`. `admin` and a client-supplied `role` are rejected. The stored `role` stays `viewer` until an administrator approves the account, and authorization always reads `role`, not `requested_role`. The password is stored as a PBKDF2 hash. Brevo sends a 6-digit verification code. No JWT is issued.
 
-When `REQUIRE_ADMIN_ACCOUNT_APPROVAL=false`, verification sets the account active. When it is `true`, verification sets `pending_approval` and an administrator calls `POST /admin/users/{user_id}/approve`.
+`POST /auth/register/verify-email` marks the email verified and sets `account_status=pending_approval`. Brevo tells active administrators that a review is waiting. The review link opens the application and does not approve the account by itself.
+
+`POST /admin/users/{user_id}/approve` is administrator-only. `approved_role` may be `viewer`, `analyst`, or `investigator`. Omitting it applies `requested_role`. That call sets `role`, `account_status=active`, `approved_at`, and `approved_by_admin_id`. Promoting someone to `admin` stays on `PATCH /admin/users/{user_id}/role` and still requires confirmation. `POST /admin/users/{user_id}/reject` sets `rejected` and does not activate a role.
+
+Existing accounts may have `requested_role` null. Their current `role` stays in force.
+
+Viewer can search, open clips, compare results, and bookmark. Analyst can also upload, use the library, review observations, write case notes, export clips, and generate reports. Investigator can do those and reindex evidence. Admin can manage operators, roles, cameras, Face ID approval, and protected cleanup. Face ID enrollment is available only after the account is active, and the template stays inactive until a separate administrator approval.
 
 ## Login
 

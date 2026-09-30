@@ -117,15 +117,25 @@ def account_block_code(user: User) -> str | None:
         return "EMAIL_NOT_VERIFIED"
     if user.account_status == "pending_approval":
         return "ACCOUNT_PENDING_APPROVAL"
+    if user.account_status == "rejected":
+        return "ACCOUNT_REJECTED"
     if user.account_status != "active":
         return "ACCOUNT_DISABLED"
     return None
+
+
+def block_detail(user: User, code: str) -> dict:
+    detail = {"code": code, "message": block_message(code)}
+    if code == "ACCOUNT_PENDING_APPROVAL" and getattr(user, "requested_role", None):
+        detail["requested_role"] = user.requested_role
+    return detail
 
 
 def block_message(code: str) -> str:
     return {
         "EMAIL_NOT_VERIFIED": "Verify this operator email before signing in.",
         "ACCOUNT_PENDING_APPROVAL": "An administrator must approve this operator before sign-in.",
+        "ACCOUNT_REJECTED": "An administrator did not approve this operator request.",
         "ACCOUNT_SUSPENDED": "This operator account has been suspended by an administrator. Contact an EvidenceGuard administrator.",
         "ACCOUNT_DELETED": "This operator account was permanently removed. Create a new account to regain access.",
         "ACCOUNT_DISABLED": "This operator account is disabled.",

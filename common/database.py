@@ -56,6 +56,10 @@ def ensure_account_columns():
         ("is_active", "BOOLEAN DEFAULT 1"),
         ("suspended_at", "TIMESTAMP"),
         ("suspended_by_admin_id", "INTEGER"),
+        ("requested_role", "VARCHAR"),
+        ("approved_at", "TIMESTAMP"),
+        ("approved_by_admin_id", "INTEGER"),
+        ("rejection_reason", "TEXT"),
     ]
     if engine.dialect.name == "postgresql":
         additions = [
@@ -72,6 +76,10 @@ def ensure_account_columns():
             ("is_active", "BOOLEAN DEFAULT TRUE"),
             ("suspended_at", "TIMESTAMP"),
             ("suspended_by_admin_id", "INTEGER"),
+            ("requested_role", "VARCHAR"),
+            ("approved_at", "TIMESTAMP"),
+            ("approved_by_admin_id", "INTEGER"),
+            ("rejection_reason", "TEXT"),
         ]
     for name, ddl in additions:
         if name not in present:
@@ -116,6 +124,49 @@ def get_qdrant_client():
         return QdrantClient(location=":memory:")
     return QdrantClient(url=qdrant_url)
 
+def ensure_video_duration_column():
+    """Store probed duration once so note checks do not run ffprobe every time."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "videos" not in inspector.get_table_names():
+        return
+    present = {column["name"] for column in inspector.get_columns("videos")}
+    if "duration_seconds" in present:
+        return
+    ddl = "DOUBLE PRECISION" if engine.dialect.name == "postgresql" else "FLOAT"
+    with engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE videos ADD COLUMN duration_seconds {ddl}"))
+
+
+def ensure_saved_search_columns():
+    """Add public search id and filter fields without dropping saved searches."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "saved_searches" not in inspector.get_table_names():
+        return
+    present = {column["name"] for column in inspector.get_columns("saved_searches")}
+    additions = [
+        ("search_id", "VARCHAR"),
+        ("user_id", "INTEGER"),
+        ("name", "VARCHAR"),
+        ("reranker_backend", "VARCHAR"),
+        ("updated_at", "TIMESTAMP"),
+    ]
+    statements = [f"ALTER TABLE saved_searches ADD COLUMN {name} {ddl}" for name, ddl in additions if name not in present]
+    indexes = [
+        "CREATE INDEX IF NOT EXISTS ix_saved_searches_search_id ON saved_searches (search_id)",
+        "CREATE INDEX IF NOT EXISTS ix_saved_searches_user_id ON saved_searches (user_id)",
+        "CREATE INDEX IF NOT EXISTS ix_saved_searches_created_at ON saved_searches (created_at)",
+    ]
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+        for statement in indexes:
+            connection.execute(text(statement))
+
+
 def init_db():
     """Initialize Postgres schema and Qdrant collections."""
     print("Initializing Postgres schema...")
@@ -123,6 +174,8 @@ def init_db():
         Base.metadata.create_all(bind=engine)
         ensure_account_columns()
         ensure_admin_schema()
+        ensure_video_duration_column()
+        ensure_saved_search_columns()
     except Exception as e:
         print("Failed to initialize Postgres.")
         print(type(e).__name__)

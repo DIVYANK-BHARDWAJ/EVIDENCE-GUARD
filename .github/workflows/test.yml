@@ -19,11 +19,17 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Upgrade pip
+        run: |
+          python -m ensurepip
+          python -m pip install --upgrade pip setuptools wheel
+
+      - name: Install chumpy
+        run: python scripts/install_chumpy.py
+
       - name: Install dependencies
         # Force the CPU-only torch index so CI doesn't try to pull CUDA wheels.
-        run: |
-          python -m pip install --upgrade pip
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
       - name: Run tests
         env:

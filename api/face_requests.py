@@ -346,8 +346,15 @@ def approve_request(request_id: str, admin: User = Depends(require_admin), db: S
     activated_account = False
     blocked = account_block_code(user)
     if blocked == "ACCOUNT_PENDING_APPROVAL" and user.email_verified:
+        from common.roles import public_role_or_none
+
+        requested = public_role_or_none(user.requested_role)
+        if requested:
+            user.role = requested
         user.account_status = "active"
         user.is_active = True
+        user.approved_at = now
+        user.approved_by_admin_id = admin.id
         user.updated_at = now
         activated_account = True
         blocked = None

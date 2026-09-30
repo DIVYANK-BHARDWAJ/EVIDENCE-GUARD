@@ -138,11 +138,13 @@ def test_correct_verification_activates_account(client, db_session, mail):
         json={"challenge_id": created["challenge_id"], "code": mail.sent[-1]["code"]},
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "account_created"
+    assert response.json()["status"] == "pending_approval"
+    assert response.json()["requested_role"] == "viewer"
     assert "access_token" not in response.json()
     user = db_session.query(User).filter(User.username == "nitish").one()
     assert user.email_verified is True
-    assert user.account_status == "active"
+    assert user.account_status == "pending_approval"
+    assert user.role == "viewer"
 
 
 def test_wrong_verification_rejected(client, mail):
