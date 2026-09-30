@@ -22,7 +22,8 @@ jobs:
       - name: Install dependencies
         # Force the CPU-only torch index so CI doesn't try to pull CUDA wheels.
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip setuptools wheel
+          python scripts/install_chumpy.py
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
       - name: Run tests
